@@ -35,24 +35,48 @@
     <string name="sort_label">Sort by time:</string>
     <string name="sort_newest">Newest first</string>
     <string name="sort_oldest">Oldest first</string>
-    <string name="found_count_label">Matching reports: %1$d</string>
+    <string name="found_count_label">Loaded reports: %1$d</string>
 
     <string name="empty_list_title">No reports here yet</string>
     <string name="empty_list_subtitle">There are no reports in this section yet. Tap + to create the first report.</string>
     <string name="empty_search_title">No search results</string>
     <string name="empty_search_subtitle">No reports match your search query or category filter.</string>
     <string name="action_retry">Retry</string>
+    <string name="action_load_more">Show more</string>
     <string name="action_reset_filters">Reset search &amp; filters</string>
-    <string name="error_network">Failed to load feed. Check your connection.</string>
+    <string name="error_network">Failed to load data. Check your internet connection and try again.</string>
+    <string name="error_unauthorized">Session expired (401). Please sign in again.</string>
+    <string name="error_not_found">Requested resource was not found (404).</string>
+    <string name="error_conflict">Data has changed on the server (409). Please reload.</string>
+    <string name="error_rate_limited">Too many requests (429). Please wait before retrying.</string>
+    <string name="error_invalid_data">Could not read server data (invalid format).</string>
     <string name="warning_metadata_partial">Campus verification metadata is temporarily unavailable (showing partial data).</string>
     <string name="badge_verified">Verified</string>
+
+    <string name="auth_login_title">Sign In</string>
+    <string name="auth_register_title">Create Account</string>
+    <string name="auth_tab_login">Sign In</string>
+    <string name="auth_tab_register">Register</string>
+    <string name="auth_field_password">Password</string>
+    <string name="auth_action_login">Sign in to account</string>
+    <string name="auth_action_register">Register &amp; Sign in</string>
+    <string name="auth_switch_account">Switch account</string>
+    <string name="auth_logout">Log out</string>
+    <string name="auth_quick_switch_title">Quick demo account switch:</string>
+
+    <string name="chat_title">Secure Chat</string>
+    <string name="chat_blind_search_hint">Blind search verification chat</string>
+    <string name="chat_security_notice">Phone numbers are hidden. Describe hidden signs of the item to confirm ownership.</string>
+    <string name="chat_input_placeholder">Write a message...</string>
+    <string name="chat_send">Send</string>
+    <string name="chat_not_sent_retry">Not sent • Tap to retry</string>
 
     <string name="action_contact_finder">Contact finder</string>
     <string name="action_contact_owner">Contact owner</string>
     <string name="share_message_found">Look, an item was found: %1$s</string>
     <string name="share_message_lost">Help find this lost item: %1$s</string>
 
-    <string name="toast_chat">Opening secure chat for report...</string>
+    <string name="toast_chat">Opening secure chat...</string>
     <string name="toast_create">Report saved successfully</string>
     <string name="toast_deleted">Report deleted</string>
     <string name="toast_notifications">No new notifications</string>
@@ -91,7 +115,6 @@
     <string name="error_item_not_found">Report not found or link is corrupted</string>
     <string name="action_back_to_list">Back to list</string>
 
-    <!-- Profile -->
     <string name="profile_title">My Profile</string>
     <string name="profile_stats_title">Activity Statistics</string>
     <string name="profile_stat_returned">Returned</string>
@@ -115,7 +138,6 @@
     <string name="ach_legend_title">District Legend (Future badge)</string>
     <string name="ach_legend_desc">Locked: Accumulate 500 trust points</string>
 
-    <!-- Settings -->
     <string name="settings_title">Settings</string>
     <string name="settings_font_title">Application Font</string>
     <string name="settings_font_desc">Choose the typography style for all screens</string>

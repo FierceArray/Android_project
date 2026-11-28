@@ -1,11 +1,15 @@
 package com.findme
 
+import io.ktor.serialization.ContentConvertException
+import io.ktor.util.reflect.TypeInfo
 import java.io.IOException
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,6 +20,8 @@ import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.SerializationException
 
 data class SearchRequest(
     val role: AppRole,
@@ -25,20 +31,75 @@ data class SearchRequest(
     val sortOrder: SortOrder
 )
 
-data class SearchResultData(
-    val items: List<LostItem>,
-    val totalInSectionCount: Int,
-    val isMetadataAvailable: Boolean
+data class ChatMessage(
+    val id: String,
+    val itemId: String,
+    val senderName: String,
+    val senderEmail: String,
+    val text: String,
+    val timestampMillis: Long,
+    val isDelivered: Boolean = true
 )
 
-object LostItemsRepository {
+interface ReportsRepository {
+    suspend fun search(
+        request: SearchRequest,
+        cursor: String? = null
+    ): LoadResult<LostItemPage>
+}
+
+class NetworkReportsRepository(
+    private val remote: RemoteLostItemsDataSource
+) : ReportsRepository {
+    override suspend fun search(
+        request: SearchRequest,
+        cursor: String?
+    ): LoadResult<LostItemPage> = try {
+        LoadResult.Success(remote.search(request, cursor).toDomain())
+    } catch (error: Exception) {
+        currentCoroutineContext().ensureActive()
+        val failure = when (error) {
+            is CancellationException -> throw error
+            is ApiFailure -> error.error
+            is IOException -> NetworkError.Unavailable
+            is SerializationException,
+            is ContentConvertException,
+            is io.ktor.client.call.NoTransformationFoundException,
+            is InvalidPayloadException -> NetworkError.InvalidData
+            else -> throw error
+        }
+        LoadResult.Failure(failure)
+    }
+}
+
+object LostItemsRepository : ReportsRepository {
     private val baseTimeMillis = System.currentTimeMillis()
     private val mutex = Mutex()
 
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
     private val cpuDispatcher: CoroutineDispatcher = Dispatchers.Default
 
+    val tokenProvider = MemoryTokenProvider("token_nz_vitro")
+
+    private val _currentUserEmail = MutableStateFlow("nz.vitro@gmail.com")
+    val currentUserEmail: StateFlow<String> = _currentUserEmail.asStateFlow()
+
+    private val _isOnline = MutableStateFlow(true)
+    val isOnline: StateFlow<Boolean> = _isOnline.asStateFlow()
+
     private val verifiedReportIds = setOf("found_1", "found_3", "found_5", "lost_1", "lost_2")
+
+    private val itemOwners = mutableMapOf(
+        "found_1" to "a.smirnov@mephi.ru",
+        "found_2" to "m.ivanova@mephi.ru",
+        "found_3" to "d.petrov@mephi.ru",
+        "found_4" to "k.sokolov@mephi.ru",
+        "found_5" to "nz.vitro@gmail.com",
+        "lost_1" to "nz.vitro@gmail.com",
+        "lost_2" to "a.smirnov@mephi.ru",
+        "lost_3" to "e.volkova@mephi.ru",
+        "lost_4" to "p.morozov@mephi.ru"
+    )
 
     private val initialItems = listOf(
         LostItem(
@@ -146,7 +207,108 @@ object LostItemsRepository {
     private val _allItems = MutableStateFlow(initialItems)
     val allItems: StateFlow<List<LostItem>> = _allItems.asStateFlow()
 
-    suspend fun searchItemsAsync(request: SearchRequest): SearchResultData = supervisorScope {
+    private val _chatMessages = MutableStateFlow(
+        listOf(
+            ChatMessage(
+                id = "msg_1",
+                itemId = "found_1",
+                senderName = "Алексей Смирнов",
+                senderEmail = "a.smirnov@mephi.ru",
+                text = "Здравствуйте! Нашёл смартфон у метро Бауманская. Опишите чехол и заставку на экране для подтверждения.",
+                timestampMillis = baseTimeMillis - 10 * 60 * 1000L
+            ),
+            ChatMessage(
+                id = "msg_2",
+                itemId = "lost_1",
+                senderName = "Алексей Смирнов",
+                senderEmail = "a.smirnov@mephi.ru",
+                text = "Привет! Видел похожий серый телефон на проходной МИФИ, передал охране.",
+                timestampMillis = baseTimeMillis - 4 * 60 * 1000L
+            )
+        )
+    )
+    val chatMessages: StateFlow<List<ChatMessage>> = _chatMessages.asStateFlow()
+
+    fun setOnlineStatus(online: Boolean) {
+        _isOnline.value = online
+    }
+
+    fun setAuthenticatedUser(email: String, token: String?) {
+        val normalized = email.trim().lowercase()
+        _currentUserEmail.value = normalized
+        tokenProvider.update(token)
+        _allItems.update { list ->
+            list.map { item ->
+                val owner = itemOwners[item.id] ?: "nz.vitro@gmail.com"
+                item.copy(isMine = owner.equals(normalized, ignoreCase = true))
+            }
+        }
+    }
+
+    fun sendChatMessage(itemId: String, senderName: String, text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        val delivered = _isOnline.value && !tokenProvider.token().isNullOrBlank()
+        val msg = ChatMessage(
+            id = "msg_${System.currentTimeMillis()}",
+            itemId = itemId,
+            senderName = senderName,
+            senderEmail = _currentUserEmail.value,
+            text = trimmed,
+            timestampMillis = System.currentTimeMillis(),
+            isDelivered = delivered
+        )
+        _chatMessages.update { it + msg }
+    }
+
+    fun retryChatMessage(messageId: String) {
+        if (!_isOnline.value || tokenProvider.token().isNullOrBlank()) return
+        _chatMessages.update { list ->
+            list.map { msg ->
+                if (msg.id == messageId) {
+                    msg.copy(
+                        isDelivered = true,
+                        timestampMillis = System.currentTimeMillis()
+                    )
+                } else {
+                    msg
+                }
+            }
+        }
+    }
+
+    override suspend fun search(
+        request: SearchRequest,
+        cursor: String?
+    ): LoadResult<LostItemPage> = try {
+        val page = searchItemsPageAsync(request, cursor)
+        LoadResult.Success(page)
+    } catch (error: Exception) {
+        currentCoroutineContext().ensureActive()
+        val failure = when (error) {
+            is CancellationException -> throw error
+            is ApiFailure -> error.error
+            is IOException -> NetworkError.Unavailable
+            is SerializationException,
+            is InvalidPayloadException -> NetworkError.InvalidData
+            else -> NetworkError.Unavailable
+        }
+        LoadResult.Failure(failure)
+    }
+
+    private suspend fun searchItemsPageAsync(
+        request: SearchRequest,
+        cursor: String?
+    ): LostItemPage = supervisorScope {
+        if (!_isOnline.value) {
+            delay(200.milliseconds)
+            throw IOException("No network connection")
+        }
+        if (tokenProvider.token().isNullOrBlank()) {
+            delay(150.milliseconds)
+            throw ApiFailure(401, NetworkError.Unauthorized)
+        }
+
         val rawItemsDeferred = async(ioDispatcher) {
             loadSectionItemsFromSource(request)
         }
@@ -167,7 +329,8 @@ object LostItemsRepository {
         withContext(cpuDispatcher) {
             val trimmedQuery = request.query.trim()
             val queryForFilter = if (trimmedQuery.equals("partial", ignoreCase = true)) "" else trimmedQuery
-            val filtered = mutableListOf<LostItem>()
+            val filtered = mutableListOf<LostItemDto>()
+            val activeEmail = _currentUserEmail.value
 
             for (item in sectionItems) {
                 ensureActive()
@@ -178,48 +341,85 @@ object LostItemsRepository {
                         item.location.contains(queryForFilter, ignoreCase = true)
 
                 if (matchesCategory && matchesQuery) {
-                    val isItemVerified = verifiedIds?.contains(item.id) == true || item.isMine
-                    filtered.add(item.copy(isVerified = isItemVerified))
+                    val owner = itemOwners[item.id] ?: "nz.vitro@gmail.com"
+                    val isMineForUser = owner.equals(activeEmail, ignoreCase = true)
+                    val isItemVerified = verifiedIds?.contains(item.id) == true
+                    filtered.add(
+                        LostItemDto(
+                            id = item.id,
+                            type = item.type.pathSegment,
+                            category = item.category,
+                            description = item.description,
+                            location = item.location,
+                            createdAtMillis = item.createdAtMillis,
+                            updatedAtMillis = item.updatedAtMillis,
+                            changeNote = item.changeNote,
+                            isMine = isMineForUser,
+                            isVerified = isItemVerified,
+                            photoAttachment = item.photoAttachment.name,
+                            iconCategory = item.iconType.name
+                        )
+                    )
                 }
             }
 
-            val sorted = when (request.sortOrder) {
+            val sortedDtos = when (request.sortOrder) {
                 SortOrder.NEWEST_FIRST -> filtered.sortedByDescending { it.createdAtMillis }
                 SortOrder.OLDEST_FIRST -> filtered.sortedBy { it.createdAtMillis }
             }
 
-            SearchResultData(
-                items = sorted,
-                totalInSectionCount = sectionItems.size,
-                isMetadataAvailable = verifiedIds != null
+            val pageSize = 3
+            val startIndex = when (cursor) {
+                null, "page-1" -> 0
+                "page-2" -> pageSize
+                "page-3" -> pageSize * 2
+                else -> sortedDtos.size
+            }
+            val pageSlice = if (startIndex < sortedDtos.size) {
+                sortedDtos.subList(startIndex, minOf(startIndex + pageSize, sortedDtos.size))
+            } else {
+                emptyList()
+            }
+            val nextCursor = when {
+                startIndex + pageSize < sortedDtos.size && (cursor == null || cursor == "page-1") -> "page-2"
+                startIndex + pageSize < sortedDtos.size && cursor == "page-2" -> "page-3"
+                else -> null
+            }
+
+            val jsonPayload = apiJson.encodeToString(
+                LostItemPageDto.serializer(),
+                LostItemPageDto(
+                    items = pageSlice,
+                    nextCursor = nextCursor,
+                    totalInSectionCount = sectionItems.size,
+                    isMetadataAvailable = verifiedIds != null
+                )
             )
+            val decodedPageDto = apiJson.decodeFromString(LostItemPageDto.serializer(), jsonPayload)
+            decodedPageDto.toDomain()
         }
     }
 
     private suspend fun loadSectionItemsFromSource(request: SearchRequest): List<LostItem> {
-        delay(300.milliseconds)
-        val trimmed = request.query.trim()
-        if (trimmed.equals("error", ignoreCase = true)) {
-            throw IOException("Simulated primary data source network error")
-        }
-        if (trimmed.equals("loading", ignoreCase = true)) {
-            delay(60_000.milliseconds)
-        }
+        delay(250.milliseconds)
         val snapshot = mutex.withLock { _allItems.value }
+        val activeEmail = _currentUserEmail.value
         val targetType = if (request.role == AppRole.LOST_SOMETHING) ItemType.FOUND else ItemType.LOST
         return snapshot.filter { item ->
+            val owner = itemOwners[item.id] ?: "nz.vitro@gmail.com"
+            val isMineForUser = owner.equals(activeEmail, ignoreCase = true)
             if (request.onlyMine) {
-                item.isMine
+                isMineForUser
             } else {
-                !item.isMine && item.type == targetType
+                !isMineForUser && item.type == targetType
             }
         }
     }
 
     private suspend fun loadVerifiedIdsFromSource(query: String): Set<String> {
-        delay(200.milliseconds)
+        delay(180.milliseconds)
         if (query.trim().equals("partial", ignoreCase = true)) {
-            throw IOException("Simulated verification metadata service error")
+            throw IOException("Verification metadata service unavailable")
         }
         return mutex.withLock { verifiedReportIds.toSet() }
     }
@@ -232,13 +432,27 @@ object LostItemsRepository {
             ItemType.LOST.pathSegment -> list.find { it.type == ItemType.LOST && it.id == itemId }
             else -> list.find { it.id == itemId }
         }
-        return found?.copy(isVerified = verifiedReportIds.contains(found.id) || found.isMine)
+        val activeEmail = _currentUserEmail.value
+        return found?.let {
+            val owner = itemOwners[it.id] ?: "nz.vitro@gmail.com"
+            it.copy(
+                isMine = owner.equals(activeEmail, ignoreCase = true),
+                isVerified = verifiedReportIds.contains(it.id)
+            )
+        }
     }
 
     fun getItemById(itemId: String?): LostItem? {
         if (itemId.isNullOrBlank()) return null
         val found = _allItems.value.find { it.id == itemId }
-        return found?.copy(isVerified = verifiedReportIds.contains(found.id) || found.isMine)
+        val activeEmail = _currentUserEmail.value
+        return found?.let {
+            val owner = itemOwners[it.id] ?: "nz.vitro@gmail.com"
+            it.copy(
+                isMine = owner.equals(activeEmail, ignoreCase = true),
+                isVerified = verifiedReportIds.contains(it.id)
+            )
+        }
     }
 
     fun saveItem(
@@ -253,6 +467,7 @@ object LostItemsRepository {
     ): LostItem {
         val nowMillis = System.currentTimeMillis()
         val existing = existingId?.let { getItemById(it) }
+        val activeEmail = _currentUserEmail.value
 
         val savedItem = if (existing != null) {
             existing.copy(
@@ -264,10 +479,11 @@ object LostItemsRepository {
                 photoAttachment = photoAttachment,
                 updatedAtMillis = nowMillis,
                 changeNote = changeNote.trim().ifEmpty { null },
-                isVerified = true
+                isMine = true
             )
         } else {
             val newId = "${type.pathSegment}_${nowMillis % 100000}"
+            itemOwners[newId] = activeEmail
             LostItem(
                 id = newId,
                 type = type,

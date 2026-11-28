@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AlternateEmail
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Edit
@@ -39,6 +40,7 @@ import com.findme.ui.theme.FindMeTheme
 fun ProfileScreen(
     profile: ProfileUiState,
     onAction: (MainAction) -> Unit,
+    onOpenAuth: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -59,6 +61,7 @@ fun ProfileScreen(
                     tint = MaterialTheme.colorScheme.onSurface
                 )
             }
+
             Text(
                 text = stringResource(R.string.profile_title),
                 style = MaterialTheme.typography.headlineMedium,
@@ -67,6 +70,7 @@ fun ProfileScreen(
                     .weight(1f)
                     .semantics { heading() }
             )
+
             IconButton(onClick = { onAction(MainAction.OpenSettings) }) {
                 Icon(
                     imageVector = Icons.Default.Settings,
@@ -102,6 +106,7 @@ fun ProfileScreen(
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
+
                     Badge(containerColor = MaterialTheme.colorScheme.onSurface) {
                         Text(
                             text = "⭐ ${profile.trustRating}",
@@ -109,12 +114,15 @@ fun ProfileScreen(
                         )
                     }
                 }
+
                 Spacer(modifier = Modifier.height(AppDimens.paddingMedium))
+
                 Text(
                     text = profile.fullName,
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface
                 )
+
                 Text(
                     text = "@${profile.nickname}",
                     style = MaterialTheme.typography.bodyMedium,
@@ -144,6 +152,7 @@ fun ProfileScreen(
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
+
                     if (!profile.isEditing) {
                         TextButton(onClick = { onAction(MainAction.StartEditProfile) }) {
                             Icon(
@@ -151,7 +160,9 @@ fun ProfileScreen(
                                 contentDescription = null,
                                 modifier = Modifier.size(AppDimens.iconSmall)
                             )
+
                             Spacer(modifier = Modifier.width(AppDimens.paddingSmall))
+
                             Text(stringResource(R.string.action_edit_profile))
                         }
                     }
@@ -164,11 +175,13 @@ fun ProfileScreen(
                             label = stringResource(R.string.profile_field_name),
                             value = profile.fullName
                         )
+
                         ProfileInfoRow(
                             icon = Icons.Default.AlternateEmail,
                             label = stringResource(R.string.profile_field_nickname),
                             value = "@${profile.nickname}"
                         )
+
                         ProfileInfoRow(
                             icon = Icons.Default.Email,
                             label = stringResource(R.string.profile_field_email),
@@ -187,6 +200,7 @@ fun ProfileScreen(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(AppDimens.radiusMedium)
                         )
+
                         OutlinedTextField(
                             value = profile.draftNickname,
                             onValueChange = { onAction(MainAction.UpdateDraftNickname(it)) },
@@ -195,6 +209,7 @@ fun ProfileScreen(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(AppDimens.radiusMedium)
                         )
+
                         OutlinedTextField(
                             value = profile.draftEmail,
                             onValueChange = { onAction(MainAction.UpdateDraftEmail(it)) },
@@ -203,7 +218,9 @@ fun ProfileScreen(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(AppDimens.radiusMedium)
                         )
+
                         Spacer(modifier = Modifier.height(AppDimens.paddingSmall))
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(AppDimens.paddingSmall)
@@ -214,6 +231,7 @@ fun ProfileScreen(
                             ) {
                                 Text(stringResource(R.string.action_cancel))
                             }
+
                             Button(
                                 onClick = { onAction(MainAction.SaveProfile) },
                                 modifier = Modifier.weight(1f),
@@ -227,6 +245,38 @@ fun ProfileScreen(
                                 )
                             }
                         }
+                    }
+                }
+
+                HorizontalDivider()
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(AppDimens.paddingSmall)
+                ) {
+                    OutlinedButton(
+                        onClick = onOpenAuth,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(stringResource(R.string.auth_switch_account))
+                    }
+
+                    OutlinedButton(
+                        onClick = { onAction(MainAction.Logout) },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Logout,
+                            contentDescription = null,
+                            modifier = Modifier.size(AppDimens.iconSmall)
+                        )
+
+                        Spacer(modifier = Modifier.width(AppDimens.paddingSmall))
+
+                        Text(stringResource(R.string.auth_logout))
                     }
                 }
             }
@@ -243,7 +293,9 @@ fun ProfileScreen(
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
+
                 Spacer(modifier = Modifier.height(AppDimens.paddingMedium))
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly
@@ -252,10 +304,12 @@ fun ProfileScreen(
                         value = profile.returnedCount.toString(),
                         label = stringResource(R.string.profile_stat_returned)
                     )
+
                     ProfileStatItem(
                         value = profile.lostReportsCount.toString(),
                         label = stringResource(R.string.profile_stat_lost)
                     )
+
                     ProfileStatItem(
                         value = profile.trustPoints.toString(),
                         label = stringResource(R.string.profile_stat_points)
@@ -278,11 +332,13 @@ fun ProfileScreen(
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
+
                 Text(
                     text = stringResource(R.string.profile_achievements_subtitle),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+
                 Spacer(modifier = Modifier.height(AppDimens.paddingSmall))
 
                 AchievementRow(
@@ -291,18 +347,21 @@ fun ProfileScreen(
                     icon = Icons.Default.Search,
                     unlocked = true
                 )
+
                 AchievementRow(
                     title = stringResource(R.string.ach_verified_title),
                     description = stringResource(R.string.ach_verified_desc),
                     icon = Icons.Default.VerifiedUser,
                     unlocked = true
                 )
+
                 AchievementRow(
                     title = stringResource(R.string.ach_loser_title),
                     description = stringResource(R.string.ach_loser_desc),
                     icon = Icons.Default.EmojiEvents,
                     unlocked = false
                 )
+
                 AchievementRow(
                     title = stringResource(R.string.ach_legend_title),
                     description = stringResource(R.string.ach_legend_desc),
@@ -329,13 +388,16 @@ private fun ProfileInfoRow(
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary
         )
+
         Spacer(modifier = Modifier.width(AppDimens.paddingMedium))
+
         Column {
             Text(
                 text = value,
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )
+
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
@@ -356,6 +418,7 @@ private fun ProfileStatItem(
             style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.primary
         )
+
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
@@ -401,13 +464,16 @@ private fun AchievementRow(
                     tint = if (unlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+
             Spacer(modifier = Modifier.width(AppDimens.paddingMedium))
+
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
                     color = if (unlocked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
                 )
+
                 Text(
                     text = description,
                     style = MaterialTheme.typography.bodySmall,

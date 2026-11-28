@@ -39,6 +39,7 @@ import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.material3.adaptive.navigation.BackNavigationBehavior
 import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
 import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -89,9 +90,19 @@ fun MainScreenContainer(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val allRepoItems by LostItemsRepository.allItems.collectAsStateWithLifecycle()
+    val allChatMessages by LostItemsRepository.chatMessages.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
     val context = LocalContext.current
+    val connectivityObserver = remember(context) { ConnectivityObserver(context) }
+    val isNetworkAvailable by connectivityObserver
+        .observe()
+        .collectAsStateWithLifecycle(initialValue = connectivityObserver.isCurrentlyConnected())
+
+    LaunchedEffect(isNetworkAvailable) {
+        LostItemsRepository.setOnlineStatus(isNetworkAvailable)
+    }
+
     val foldInfo = rememberFoldUiInfo(context.findActivity())
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -244,6 +255,7 @@ fun MainScreenContainer(
                             RoleSelectionScreen(
                                 trustRating = uiState.profile.trustRating,
                                 onRoleSelected = { selectedRole ->
+                                    LostItemsRepository.setOnlineStatus(connectivityObserver.isCurrentlyConnected())
                                     viewModel.onAction(MainAction.SelectRole(selectedRole))
                                     if (backStack.lastOrNull() != FeedListRoute) {
                                         backStack.add(FeedListRoute)
@@ -279,11 +291,27 @@ fun MainScreenContainer(
                                             focusManager.clearFocus()
                                             keyboardController?.hide()
                                             if (uiState.isMyReportsTab) {
+                                                LostItemsRepository.setOnlineStatus(connectivityObserver.isCurrentlyConnected())
                                                 viewModel.onAction(MainAction.SetMyReportsTab(false))
                                             } else {
                                                 viewModel.onAction(MainAction.NavigateBackToRoles)
                                                 if (backStack.size > 1) backStack.removeLastOrNull()
                                             }
+                                        }
+                                        is MainAction.ContactUserClicked -> {
+                                            isSearchFocused = false
+                                            focusManager.clearFocus()
+                                            keyboardController?.hide()
+                                            backStack.add(ChatRoute(itemId = action.itemId))
+                                        }
+                                        MainAction.PullToRefresh,
+                                        MainAction.RetryLoad,
+                                        MainAction.LoadMore,
+                                        is MainAction.SetMyReportsTab,
+                                        is MainAction.SelectCategory,
+                                        is MainAction.ChangeSortOrder -> {
+                                            LostItemsRepository.setOnlineStatus(connectivityObserver.isCurrentlyConnected())
+                                            viewModel.onAction(action)
                                         }
                                         else -> viewModel.onAction(action)
                                     }
@@ -327,6 +355,14 @@ fun MainScreenContainer(
                                         backStack.add(SettingsRoute)
                                     }
                                 },
+                                onOpenAuth = {
+                                    isSearchFocused = false
+                                    focusManager.clearFocus()
+                                    keyboardController?.hide()
+                                    if (backStack.lastOrNull() != AuthRoute) {
+                                        backStack.add(AuthRoute)
+                                    }
+                                },
                                 onShareItem = onShareItem
                             )
                         }
@@ -334,8 +370,10 @@ fun MainScreenContainer(
                         entry<ItemDetailRoute>(
                             metadata = ListDetailSceneStrategy.detailPane(sceneKey = "findme_catalog")
                         ) { route ->
-                            val item = remember(route.typeSegment, route.itemId, allRepoItems) {
+                            val isMetadataAvailable = (uiState.feedState as? FeedState.Content)?.isMetadataAvailable ?: true
+                            val item = remember(route.typeSegment, route.itemId, allRepoItems, isMetadataAvailable) {
                                 LostItemsRepository.getItemByLink(route.typeSegment, route.itemId)
+                                    ?.let { if (isMetadataAvailable) it else it.copy(isVerified = false) }
                             }
                             if (item != null) {
                                 ItemDetailScreen(
@@ -347,7 +385,7 @@ fun MainScreenContainer(
                                     },
                                     onShareClick = { onShareItem(item) },
                                     onContactClick = {
-                                        viewModel.onAction(MainAction.ContactUserClicked(item.id))
+                                        backStack.add(ChatRoute(itemId = item.id))
                                     },
                                     onEditClick = {
                                         backStack.add(
@@ -382,10 +420,68 @@ fun MainScreenContainer(
                                 defaultTypeSegment = route.defaultTypeSegment,
                                 foldPosture = foldInfo.posture,
                                 onSaved = { savedItem ->
+                                    LostItemsRepository.setOnlineStatus(connectivityObserver.isCurrentlyConnected())
                                     viewModel.onAction(MainAction.NotifyReportSaved)
                                     viewModel.onAction(MainAction.SetActiveItem(savedItem.type.pathSegment, savedItem.id))
                                     backStack.removeLastOrNull()
                                     backStack.selectItemInPane(savedItem.type.pathSegment, savedItem.id)
+                                },
+                                onCancel = {
+                                    if (backStack.size > 1) backStack.removeLastOrNull()
+                                },
+                                modifier = Modifier.padding(bottom = bottomInset)
+                            )
+                        }
+
+                        entry<ChatRoute>(
+                            metadata = ListDetailSceneStrategy.extraPane(sceneKey = "findme_catalog")
+                        ) { route ->
+                            val item = remember(route.itemId, allRepoItems) {
+                                LostItemsRepository.getItemById(route.itemId)
+                            }
+                            val itemMessages = remember(route.itemId, allChatMessages) {
+                                allChatMessages.filter { it.itemId == route.itemId }
+                            }
+                            ChatScreen(
+                                item = item,
+                                currentUserName = uiState.profile.fullName,
+                                currentUserEmail = uiState.profile.email,
+                                messages = itemMessages,
+                                onSendMessage = { text ->
+                                    LostItemsRepository.setOnlineStatus(connectivityObserver.isCurrentlyConnected())
+                                    LostItemsRepository.sendChatMessage(
+                                        itemId = route.itemId,
+                                        senderName = uiState.profile.fullName,
+                                        text = text
+                                    )
+                                },
+                                onRetryMessage = { messageId ->
+                                    LostItemsRepository.setOnlineStatus(connectivityObserver.isCurrentlyConnected())
+                                    LostItemsRepository.retryChatMessage(messageId)
+                                },
+                                onBackClick = {
+                                    if (backStack.size > 1) backStack.removeLastOrNull()
+                                },
+                                modifier = Modifier.padding(bottom = bottomInset)
+                            )
+                        }
+
+                        entry<AuthRoute> {
+                            AuthScreen(
+                                initialEmail = uiState.profile.email,
+                                initialName = uiState.profile.fullName,
+                                initialNickname = uiState.profile.nickname,
+                                onAuthSuccess = { fullName, nickname, email, token ->
+                                    LostItemsRepository.setOnlineStatus(connectivityObserver.isCurrentlyConnected())
+                                    viewModel.onAction(
+                                        MainAction.CompleteAuth(
+                                            fullName = fullName,
+                                            nickname = nickname,
+                                            email = email,
+                                            token = token
+                                        )
+                                    )
+                                    if (backStack.size > 1) backStack.removeLastOrNull()
                                 },
                                 onCancel = {
                                     if (backStack.size > 1) backStack.removeLastOrNull()
@@ -404,8 +500,15 @@ fun MainScreenContainer(
                                             if (backStack.size > 1) backStack.removeLastOrNull()
                                         }
                                         MainAction.OpenSettings -> backStack.add(SettingsRoute)
+                                        MainAction.Logout -> {
+                                            viewModel.onAction(MainAction.Logout)
+                                            if (backStack.size > 1) backStack.removeLastOrNull()
+                                        }
                                         else -> viewModel.onAction(action)
                                     }
+                                },
+                                onOpenAuth = {
+                                    backStack.add(AuthRoute)
                                 },
                                 modifier = Modifier.padding(bottom = bottomInset)
                             )
@@ -612,6 +715,17 @@ private fun DetailPlaceholderPane() {
 }
 
 @Composable
+fun networkErrorToUserText(error: NetworkError): String = when (error) {
+    NetworkError.Unauthorized -> stringResource(R.string.error_unauthorized)
+    NetworkError.NotFound -> stringResource(R.string.error_not_found)
+    is NetworkError.Conflict -> stringResource(R.string.error_conflict)
+    is NetworkError.RateLimited -> stringResource(R.string.error_rate_limited)
+    NetworkError.Unavailable -> stringResource(R.string.error_network)
+    NetworkError.InvalidData -> stringResource(R.string.error_invalid_data)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 fun FeedListPane(
     state: MainUiState,
     onAction: (MainAction) -> Unit,
@@ -624,7 +738,8 @@ fun FeedListPane(
     onSearchFocusChanged: (Boolean) -> Unit = {},
     onCreateClick: () -> Unit = {},
     onOpenProfile: () -> Unit = {},
-    onOpenSettings: () -> Unit = {}
+    onOpenSettings: () -> Unit = {},
+    onOpenAuth: () -> Unit = {}
 ) {
     val role = state.selectedRole ?: AppRole.LOST_SOMETHING
     val screenTitle = when {
@@ -656,7 +771,11 @@ fun FeedListPane(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    PullToRefreshBox(
+        isRefreshing = state.isRefreshing,
+        onRefresh = { onAction(MainAction.PullToRefresh) },
+        modifier = modifier.fillMaxSize()
+    ) {
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -777,8 +896,14 @@ fun FeedListPane(
                 is FeedState.Error -> {
                     item {
                         ErrorStateView(
-                            message = stringResource(R.string.error_network),
-                            onRetry = { onAction(MainAction.RetryLoad) }
+                            message = networkErrorToUserText(feed.error),
+                            onRetry = {
+                                if (feed.error is NetworkError.Unauthorized) {
+                                    onOpenAuth()
+                                } else {
+                                    onAction(MainAction.RetryLoad)
+                                }
+                            }
                         )
                     }
                 }
@@ -835,6 +960,53 @@ fun FeedListPane(
                                 onAction(MainAction.ContactUserClicked(item.id))
                             }
                         )
+                    }
+
+                    if (feed.appendLoading) {
+                        item {
+                            SkeletonCard()
+                        }
+                    }
+
+                    if (feed.appendError != null) {
+                        item {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(AppDimens.radiusMedium),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.12f)
+                                )
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(AppDimens.paddingMedium),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = networkErrorToUserText(feed.appendError),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        textAlign = TextAlign.Center
+                                    )
+
+                                    Spacer(modifier = Modifier.height(AppDimens.paddingSmall))
+
+                                    Button(onClick = { onAction(MainAction.LoadMore) }) {
+                                        Text(stringResource(R.string.action_retry))
+                                    }
+                                }
+                            }
+                        }
+                    } else if (feed.nextCursor != null && !feed.appendLoading) {
+                        item {
+                            OutlinedButton(
+                                onClick = { onAction(MainAction.LoadMore) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(stringResource(R.string.action_load_more))
+                            }
+                        }
                     }
                 }
             }
@@ -1255,7 +1427,7 @@ private fun MainScreenErrorPreview() {
             FeedListPane(
                 state = MainUiState(
                     selectedRole = AppRole.LOST_SOMETHING,
-                    feedState = FeedState.Error
+                    feedState = FeedState.Error(NetworkError.Unavailable)
                 ),
                 onAction = {},
                 onItemClick = {},
