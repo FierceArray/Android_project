@@ -67,6 +67,26 @@
     <string name="alerts_dialog_title">Responses &amp; Active Chats</string>
     <string name="action_close">Close</string>
 
+    <string name="notif_channel_operations_name">Background Sync &amp; Blind Search</string>
+    <string name="notif_channel_operations_desc">Progress and results of background matching and digital trace export</string>
+    <string name="settings_bg_sync_title">Background Matching &amp; Digital Trace</string>
+    <string name="settings_bg_sync_desc">Run unique WorkManager chain: sync pending reports, match lost/found items, and export digital trace report</string>
+    <string name="worker_sync_title">Find me: Background Sync</string>
+    <string name="worker_notif_done_title">Blind Search &amp; Digital Trace Completed</string>
+    <string name="worker_step_syncing">Step 1/2: Sending pending reports and syncing local data...</string>
+    <string name="worker_step_matching">Step 1/2: Running Blind Search matching algorithm...</string>
+    <string name="worker_step_matched_summary">Step 1 completed: found %1$d potential matches</string>
+    <string name="worker_step_exporting_trace">Step 2/2: Generating encrypted Digital Trace audit file...</string>
+    <string name="worker_status_idle">No background task running. Tap below to start sync &amp; audit chain.</string>
+    <string name="worker_status_retrying">Temporary network error: scheduled retry #%1$d with backoff...</string>
+    <string name="worker_status_failed_network">Background sync failed: no network connection after retries</string>
+    <string name="worker_status_failed_data">Background task failed due to data error</string>
+    <string name="worker_status_cancelled">Background operation was cancelled by user</string>
+    <string name="worker_status_completed_summary">Completed: %1$d blind search matches found, %2$d pending items synced, audit saved to %3$s</string>
+    <string name="worker_progress_percent">Progress: %1$d%%</string>
+    <string name="worker_exported_file_label">Saved digital trace file: %1$s</string>
+    <string name="worker_action_start">Start Background Sync &amp; Audit</string>
+
     <string name="auth_login_title">Sign In</string>
     <string name="auth_register_title">Create Account</string>
     <string name="auth_tab_login">Sign In</string>

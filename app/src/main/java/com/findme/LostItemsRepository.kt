@@ -99,6 +99,9 @@ object LostItemsRepository : ReportsRepository {
     private val _lastSyncMillis = MutableStateFlow(0L)
     val lastSyncMillis: StateFlow<Long> = _lastSyncMillis.asStateFlow()
 
+    private val _backgroundTaskState = MutableStateFlow<BackgroundTaskEntity?>(null)
+    val backgroundTaskState: StateFlow<BackgroundTaskEntity?> = _backgroundTaskState.asStateFlow()
+
     private val verifiedReportIds = setOf("found_1", "found_3", "found_5", "lost_1", "lost_2")
 
     private val itemOwners = mutableMapOf(
@@ -275,11 +278,15 @@ object LostItemsRepository : ReportsRepository {
         if (localSource != null) return
         synchronized(this) {
             if (localSource != null) return
-            val database = FindMeDatabase.getInstance(context.applicationContext)
+            val appCtx = context.applicationContext
+            val database = FindMeDatabase.getInstance(appCtx)
             val roomSource = RoomLostItemsLocalDataSource(database.lostItemDao())
-            val prefs = UserPreferencesManager(context.applicationContext)
+            val prefs = UserPreferencesManager(appCtx)
             localSource = roomSource
             preferencesManager = prefs
+
+            createOperationsChannel(appCtx)
+            BackgroundSyncScheduler.schedulePeriodicCatalogSync(appCtx)
 
             repositoryScope.launch {
                 prefs.preferencesFlow.collect { stored ->
@@ -315,6 +322,12 @@ object LostItemsRepository : ReportsRepository {
             repositoryScope.launch {
                 roomSource.observeItemsWithMessages().collect { relations ->
                     _itemsWithMessages.value = relations
+                }
+            }
+
+            repositoryScope.launch {
+                roomSource.observeBackgroundTask(BACKGROUND_TASK_DB_KEY).collect { task ->
+                    _backgroundTaskState.value = task
                 }
             }
         }

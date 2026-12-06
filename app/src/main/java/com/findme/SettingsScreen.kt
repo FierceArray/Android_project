@@ -1,5 +1,9 @@
 package com.findme
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -9,6 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.FontDownload
@@ -18,14 +23,18 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.findme.ui.theme.AppDimens
 import com.findme.ui.theme.AppFont
 import com.findme.ui.theme.FindMeTheme
@@ -38,6 +47,22 @@ fun SettingsScreen(
     onOpenSystemLanguageSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val persistedTask by LostItemsRepository.backgroundTaskState.collectAsStateWithLifecycle()
+    val activeProgressFlow = remember(context) {
+        BackgroundSyncScheduler.observeActiveProgressPercent(context)
+    }
+    val activeWorkPercent by activeProgressFlow.collectAsStateWithLifecycle(initialValue = null)
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        BackgroundSyncScheduler.startUniqueBlindSearchChain(context)
+    }
+
+    val isWorkRunning = activeWorkPercent != null || persistedTask?.status == "RUNNING"
+    val displayPercent = activeWorkPercent ?: persistedTask?.progressPercent ?: 0
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -65,6 +90,91 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.semantics { heading() }
             )
+        }
+
+        SettingsSectionCard(
+            title = stringResource(R.string.settings_bg_sync_title),
+            subtitle = stringResource(R.string.settings_bg_sync_desc),
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.CloudSync,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(AppDimens.paddingSmall)) {
+                val summary = persistedTask?.summaryText
+                    ?: stringResource(R.string.worker_status_idle)
+
+                Text(
+                    text = summary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                if (isWorkRunning || displayPercent > 0) {
+                    LinearProgressIndicator(
+                        progress = { (displayPercent.coerceIn(0, 100)) / 100f },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Text(
+                        text = stringResource(R.string.worker_progress_percent, displayPercent),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                persistedTask?.exportFileName?.let { fileName ->
+                    Text(
+                        text = stringResource(R.string.worker_exported_file_label, fileName),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(AppDimens.paddingSmall)
+                ) {
+                    Button(
+                        onClick = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                !hasNotificationPermission(context)
+                            ) {
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                BackgroundSyncScheduler.startUniqueBlindSearchChain(context)
+                            }
+                        },
+                        enabled = !isWorkRunning,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary
+                        )
+                    ) {
+                        Text(
+                            text = stringResource(R.string.worker_action_start),
+                            color = MaterialTheme.colorScheme.background
+                        )
+                    }
+
+                    if (isWorkRunning) {
+                        OutlinedButton(
+                            onClick = {
+                                BackgroundSyncScheduler.cancelBlindSearchChain(context)
+                            },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error
+                            )
+                        ) {
+                            Text(stringResource(R.string.action_cancel))
+                        }
+                    }
+                }
+            }
         }
 
         SettingsSectionCard(

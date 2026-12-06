@@ -82,6 +82,17 @@ data class ChatMessageEntity(
     val syncStatus: SyncStatus = SyncStatus.SYNCED
 )
 
+@Entity(tableName = "background_tasks")
+data class BackgroundTaskEntity(
+    @PrimaryKey val taskKey: String,
+    val status: String,
+    val progressPercent: Int,
+    val matchedPairsCount: Int,
+    val summaryText: String,
+    val exportFileName: String? = null,
+    val updatedAtMillis: Long
+)
+
 data class LostItemWithMessages(
     @Embedded val item: LostItemEntity,
     @Relation(
@@ -156,6 +167,13 @@ interface LostItemDao {
     )
     fun observeAllItems(): Flow<List<LostItemEntity>>
 
+    @Query(
+        "SELECT id, type, category, description, location, createdAtMillis, updatedAtMillis, " +
+                "changeNote, ownerEmail, isVerified, photoAttachment, iconType, syncStatus, secretMarks " +
+                "FROM lost_items ORDER BY createdAtMillis DESC"
+    )
+    suspend fun getAllItemsSnapshot(): List<LostItemEntity>
+
     @Transaction
     @Query(
         "SELECT id, type, category, description, location, createdAtMillis, updatedAtMillis, " +
@@ -180,9 +198,24 @@ interface LostItemDao {
 
     @Query(
         "SELECT id, itemId, senderName, senderEmail, text, timestampMillis, syncStatus " +
+                "FROM chat_messages ORDER BY timestampMillis ASC"
+    )
+    suspend fun getAllMessagesSnapshot(): List<ChatMessageEntity>
+
+    @Query(
+        "SELECT id, itemId, senderName, senderEmail, text, timestampMillis, syncStatus " +
                 "FROM chat_messages WHERE itemId = :itemId ORDER BY timestampMillis ASC"
     )
     fun observeMessagesForItem(itemId: String): Flow<List<ChatMessageEntity>>
+
+    @Query(
+        "SELECT taskKey, status, progressPercent, matchedPairsCount, summaryText, exportFileName, updatedAtMillis " +
+                "FROM background_tasks WHERE taskKey = :taskKey LIMIT 1"
+    )
+    fun observeBackgroundTask(taskKey: String): Flow<BackgroundTaskEntity?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertBackgroundTask(task: BackgroundTaskEntity)
 
     @Query("SELECT COUNT(id) FROM lost_items")
     suspend fun getItemsCount(): Int
@@ -284,9 +317,25 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `background_tasks` (" +
+                    "`taskKey` TEXT NOT NULL, " +
+                    "`status` TEXT NOT NULL, " +
+                    "`progressPercent` INTEGER NOT NULL, " +
+                    "`matchedPairsCount` INTEGER NOT NULL, " +
+                    "`summaryText` TEXT NOT NULL, " +
+                    "`exportFileName` TEXT, " +
+                    "`updatedAtMillis` INTEGER NOT NULL, " +
+                    "PRIMARY KEY(`taskKey`))"
+        )
+    }
+}
+
 @Database(
-    entities = [LostItemEntity::class, ChatMessageEntity::class],
-    version = 2,
+    entities = [LostItemEntity::class, ChatMessageEntity::class, BackgroundTaskEntity::class],
+    version = 3,
     exportSchema = true
 )
 @TypeConverters(FindMeTypeConverters::class)
@@ -304,7 +353,7 @@ abstract class FindMeDatabase : RoomDatabase() {
                     FindMeDatabase::class.java,
                     "findme_offline_database.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { instance = it }
             }
@@ -317,6 +366,8 @@ interface LostItemsLocalDataSource {
     fun observeItemsWithMessages(): Flow<List<LostItemWithMessages>>
     fun observeAllMessages(): Flow<List<ChatMessageEntity>>
     fun observeMessagesForItem(itemId: String): Flow<List<ChatMessageEntity>>
+    fun observeBackgroundTask(taskKey: String): Flow<BackgroundTaskEntity?>
+    suspend fun upsertBackgroundTask(task: BackgroundTaskEntity)
     suspend fun getItemsCount(): Int
     suspend fun getItemById(itemId: String): LostItemEntity?
     suspend fun upsertItem(item: LostItemEntity)
@@ -344,6 +395,13 @@ class RoomLostItemsLocalDataSource(
 
     override fun observeMessagesForItem(itemId: String): Flow<List<ChatMessageEntity>> =
         dao.observeMessagesForItem(itemId)
+
+    override fun observeBackgroundTask(taskKey: String): Flow<BackgroundTaskEntity?> =
+        dao.observeBackgroundTask(taskKey)
+
+    override suspend fun upsertBackgroundTask(task: BackgroundTaskEntity) {
+        dao.upsertBackgroundTask(task)
+    }
 
     override suspend fun getItemsCount(): Int =
         dao.getItemsCount()

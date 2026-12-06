@@ -67,6 +67,26 @@
     <string name="alerts_dialog_title">Отклики и переписки</string>
     <string name="action_close">Закрыть</string>
 
+    <string name="notif_channel_operations_name">Фоновая синхронизация и Слепой поиск</string>
+    <string name="notif_channel_operations_desc">Уведомления о прогрессе автосопоставления анкет и выгрузке цифрового следа</string>
+    <string name="settings_bg_sync_title">Фоновый поиск совпадений и цифровой след</string>
+    <string name="settings_bg_sync_desc">Запуск цепочки WorkManager: отправка отложенных анкет, автосопоставление потерь и находок и экспорт отчёта цифрового следа</string>
+    <string name="worker_sync_title">Find me: фоновая обработка</string>
+    <string name="worker_notif_done_title">Слепой поиск и цифровой след завершены</string>
+    <string name="worker_step_syncing">Этап 1/2: отправка отложенных анкет и синхронизация...</string>
+    <string name="worker_step_matching">Этап 1/2: алгоритмический поиск совпадений анкет...</string>
+    <string name="worker_step_matched_summary">Этап 1 завершён: найдено потенциальных совпадений: %1$d</string>
+    <string name="worker_step_exporting_trace">Этап 2/2: формирование защищённого отчёта цифрового следа...</string>
+    <string name="worker_status_idle">Фоновая задача не запущена. Нажмите кнопку ниже для запуска цепочки синхронизации и аудита.</string>
+    <string name="worker_status_retrying">Временная ошибка сети: запланирован повтор №%1$d с задержкой backoff...</string>
+    <string name="worker_status_failed_network">Фоновая синхронизация не удалась: нет соединения после повторов</string>
+    <string name="worker_status_failed_data">Ошибка обработки данных в фоновой задаче</string>
+    <string name="worker_status_cancelled">Фоновая операция отменена пользователем</string>
+    <string name="worker_status_completed_summary">Готово: найдено совпадений слепого поиска: %1$d, отправлено анкет: %2$d, отчёт сохранён в %3$s</string>
+    <string name="worker_progress_percent">Выполнено: %1$d%%</string>
+    <string name="worker_exported_file_label">Файл цифрового следа: %1$s</string>
+    <string name="worker_action_start">Запустить фоновый поиск и аудит</string>
+
     <string name="auth_login_title">Вход в аккаунт</string>
     <string name="auth_register_title">Регистрация</string>
     <string name="auth_tab_login">Вход</string>
@@ -186,7 +206,7 @@
     <string name="settings_privacy_blacklist">Чёрный список пользователей</string>
 
     <string name="cd_profile">Профиль</string>
-    <string name="cd_settings">Settings</string>
+    <string name="cd_settings">Настройки</string>
     <string name="cd_back">Назад</string>
     <string name="cd_add">Добавить</string>
     <string name="cd_notifications">Уведомления</string>
