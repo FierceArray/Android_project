@@ -12,6 +12,7 @@ import kotlin.time.TimeSource
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 sealed interface FeedState {
@@ -33,7 +35,11 @@ sealed interface FeedState {
         val nextCursor: String? = null,
         val appendLoading: Boolean = false,
         val appendError: NetworkError? = null,
-        val isMetadataAvailable: Boolean = true
+        val isMetadataAvailable: Boolean = true,
+        val isFromOfflineCache: Boolean = false,
+        val isCacheStale: Boolean = false,
+        val lastSyncMillis: Long = 0L,
+        val syncError: NetworkError? = null
     ) : FeedState
 }
 
@@ -44,6 +50,8 @@ sealed interface UserMessage {
     data object Notifications : UserMessage
     data object BlacklistOpened : UserMessage
     data object ProfileSaved : UserMessage
+    data object SyncFailedUsingCache : UserMessage
+    data object CacheCleared : UserMessage
 }
 
 data class ProfileUiState(
@@ -80,6 +88,7 @@ data class MainUiState(
     val selectedCategory: IconCategory? = null,
     val isMyReportsTab: Boolean = false,
     val sortOrder: SortOrder = SortOrder.NEWEST_FIRST,
+    val lastSyncMillis: Long = 0L,
     val feedState: FeedState = FeedState.Loading,
     val userMessage: UserMessage? = null
 ) {
@@ -117,6 +126,7 @@ sealed interface MainAction {
     data class ToggleMessageNotifications(val enabled: Boolean) : MainAction
     data class ToggleHideLastSeen(val hide: Boolean) : MainAction
     data class ToggleAutoDeleteMessages(val enabled: Boolean) : MainAction
+    data object ClearLocalCache : MainAction
     data object OpenBlacklistClicked : MainAction
     data class SearchQueryChanged(val query: String) : MainAction
     data class SelectCategory(val category: IconCategory?) : MainAction
@@ -138,7 +148,6 @@ class MainViewModel(
     private val savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
-    private val repository: ReportsRepository = LostItemsRepository
     private val timeSource: TimeSource = TimeSource.Monotonic
 
     companion object {
@@ -176,12 +185,88 @@ class MainViewModel(
 
     private var searchJob: Job? = null
     private var appendJob: Job? = null
+    private var prefsJob: Job? = null
+    private var stalenessWatcherJob: Job? = null
     private var retryNotBefore: TimeMark? = null
     private var currentLoadedParams: SearchRequest? = null
     private var isPullRefreshingRequest: Boolean = false
+    private var forceNetworkRefreshNext: Boolean = false
 
     init {
+        startObservingDataStorePreferences()
         startObservingSearch()
+        startCacheStalenessWatcher()
+    }
+
+    private fun startCacheStalenessWatcher() {
+        if (stalenessWatcherJob?.isActive == true) return
+        stalenessWatcherJob = viewModelScope.launch {
+            while (isActive) {
+                delay(15.seconds)
+                val lastSync = LostItemsRepository.lastSyncMillis.value
+                val isStaleNow = lastSync > 0L &&
+                        (System.currentTimeMillis() - lastSync) > StoredAppPreferences.CACHE_MAX_AGE_MILLIS
+                val isOfflineNow = !LostItemsRepository.isOnline.value
+                _uiState.update { current ->
+                    val content = current.feedState as? FeedState.Content ?: return@update current
+                    if (content.isCacheStale != (isStaleNow || isOfflineNow) ||
+                        content.isFromOfflineCache != isOfflineNow
+                    ) {
+                        current.copy(
+                            feedState = content.copy(
+                                isCacheStale = isStaleNow || isOfflineNow,
+                                isFromOfflineCache = isOfflineNow
+                            )
+                        )
+                    } else {
+                        current
+                    }
+                }
+            }
+        }
+    }
+
+    private fun startObservingDataStorePreferences() {
+        if (prefsJob?.isActive == true) return
+        prefsJob = viewModelScope.launch {
+            LostItemsRepository.observePreferences()?.collect { stored ->
+                savedStateHandle[KEY_FONT] = stored.appFont.name
+                savedStateHandle[KEY_THEME] = stored.themeMode.name
+                savedStateHandle[KEY_SORT] = stored.sortOrder.name
+                savedStateHandle[KEY_NOTIF] = stored.notificationsEnabled
+                savedStateHandle[KEY_MSG_NOTIF] = stored.messageNotificationsEnabled
+                savedStateHandle[KEY_HIDE_SEEN] = stored.hideLastSeen
+                savedStateHandle[KEY_AUTO_DELETE] = stored.autoDeleteMessages
+
+                _uiState.update { current ->
+                    val updatedProfile = if (!current.profile.isEditing) {
+                        current.profile.copy(
+                            fullName = stored.userFullName,
+                            nickname = stored.userNickname,
+                            email = stored.userEmail,
+                            draftName = stored.userFullName,
+                            draftNickname = stored.userNickname,
+                            draftEmail = stored.userEmail
+                        )
+                    } else {
+                        current.profile
+                    }
+                    current.copy(
+                        profile = updatedProfile,
+                        settings = SettingsUiState(
+                            appFont = stored.appFont,
+                            themeMode = stored.themeMode,
+                            notificationsEnabled = stored.notificationsEnabled,
+                            messageNotificationsEnabled = stored.messageNotificationsEnabled,
+                            hideLastSeen = stored.hideLastSeen,
+                            autoDeleteMessages = stored.autoDeleteMessages
+                        ),
+                        sortOrder = stored.sortOrder,
+                        lastSyncMillis = stored.lastSyncMillis
+                    )
+                }
+            }
+        }
     }
 
     private fun createInitialState(): MainUiState {
@@ -240,6 +325,7 @@ class MainViewModel(
             selectedCategory = category,
             isMyReportsTab = isMyReportsTab,
             sortOrder = sortOrder,
+            lastSyncMillis = LostItemsRepository.lastSyncMillis.value,
             feedState = FeedState.Loading
         )
     }
@@ -272,9 +358,10 @@ class MainViewModel(
         val dataTriggerFlow = combine(
             retry,
             LostItemsRepository.allItems,
-            LostItemsRepository.currentUserEmail
-        ) { retryCount, _, email ->
-            "$retryCount|$email"
+            LostItemsRepository.currentUserEmail,
+            LostItemsRepository.isOnline
+        ) { retryCount, items, email, online ->
+            "$retryCount|${items.size}|${items.hashCode()}|$email|$online"
         }
 
         searchJob = viewModelScope.launch {
@@ -294,31 +381,50 @@ class MainViewModel(
         appendJob?.cancelAndJoin()
         retryNotBefore = null
         currentLoadedParams = params
+        val forceSync = forceNetworkRefreshNext
+        forceNetworkRefreshNext = false
 
-        if (isPullRefreshingRequest) {
-            _uiState.update { it.copy(isRefreshing = true) }
+        val existingContent = _uiState.value.feedState as? FeedState.Content
+        if (isPullRefreshingRequest || existingContent != null) {
+            _uiState.update { it.copy(isRefreshing = isPullRefreshingRequest) }
         } else {
             _uiState.update { it.copy(feedState = FeedState.Loading, isRefreshing = false) }
         }
 
         try {
-            when (val result = repository.search(params, cursor = null)) {
+            when (val result = LostItemsRepository.searchOfflineFirst(params, cursor = null, forceRefresh = forceSync)) {
                 is LoadResult.Success -> {
                     val page = result.value
+                    val syncMillis = LostItemsRepository.lastSyncMillis.value
                     val nextFeedState = when {
                         page.items.isNotEmpty() -> FeedState.Content(
                             items = page.items,
                             nextCursor = page.nextCursor,
                             appendLoading = false,
                             appendError = null,
-                            isMetadataAvailable = page.isMetadataAvailable
+                            isMetadataAvailable = page.isMetadataAvailable,
+                            isFromOfflineCache = page.isFromOfflineCache,
+                            isCacheStale = page.isCacheStale,
+                            lastSyncMillis = syncMillis,
+                            syncError = page.syncError
                         )
                         page.totalInSectionCount == 0 && params.query.isEmpty() && params.category == null -> {
                             FeedState.Empty
                         }
                         else -> FeedState.EmptySearch
                     }
-                    _uiState.update { it.copy(feedState = nextFeedState) }
+                    _uiState.update { state ->
+                        val msg = if (forceSync && page.syncError != null) {
+                            UserMessage.SyncFailedUsingCache
+                        } else {
+                            state.userMessage
+                        }
+                        state.copy(
+                            feedState = nextFeedState,
+                            lastSyncMillis = syncMillis,
+                            userMessage = msg
+                        )
+                    }
                 }
                 is LoadResult.Failure -> {
                     postponeRetry(result.error)
@@ -356,7 +462,7 @@ class MainViewModel(
     }
 
     private suspend fun appendPage(params: SearchRequest, cursor: String) {
-        when (val result = repository.search(params, cursor)) {
+        when (val result = LostItemsRepository.searchOfflineFirst(params, cursor = cursor, forceRefresh = false)) {
             is LoadResult.Success -> {
                 _uiState.update { state ->
                     val current = state.feedState as? FeedState.Content ?: return@update state
@@ -415,6 +521,7 @@ class MainViewModel(
     }
 
     fun refreshFeed() {
+        forceNetworkRefreshNext = true
         retry.update { it + 1 }
     }
 
@@ -500,7 +607,13 @@ class MainViewModel(
                 savedStateHandle[KEY_USER_NICK] = newNick
                 savedStateHandle[KEY_USER_EMAIL] = newEmail
                 savedStateHandle[KEY_PROFILE_EDITING] = false
-                LostItemsRepository.setAuthenticatedUser(newEmail, LostItemsRepository.tokenProvider.token() ?: "token_$newNick")
+                LostItemsRepository.setAuthenticatedUser(
+                    newEmail,
+                    LostItemsRepository.tokenProvider.token() ?: "token_$newNick"
+                )
+                viewModelScope.launch {
+                    LostItemsRepository.getPreferencesManager()?.saveUserProfile(newName, newNick, newEmail)
+                }
                 _uiState.update { current ->
                     current.copy(
                         profile = current.profile.copy(
@@ -541,6 +654,13 @@ class MainViewModel(
                 savedStateHandle[KEY_USER_EMAIL] = action.email
                 savedStateHandle[KEY_PROFILE_EDITING] = false
                 LostItemsRepository.setAuthenticatedUser(action.email, action.token)
+                viewModelScope.launch {
+                    LostItemsRepository.getPreferencesManager()?.saveUserProfile(
+                        action.fullName,
+                        cleanNick,
+                        action.email
+                    )
+                }
                 _uiState.update { current ->
                     current.copy(
                         profile = current.profile.copy(
@@ -555,46 +675,78 @@ class MainViewModel(
                         userMessage = UserMessage.ProfileSaved
                     )
                 }
+                forceNetworkRefreshNext = true
                 retry.update { it + 1 }
             }
             MainAction.Logout -> {
                 LostItemsRepository.tokenProvider.update(null)
+                forceNetworkRefreshNext = true
                 retry.update { it + 1 }
             }
             is MainAction.ChangeFont -> {
                 savedStateHandle[KEY_FONT] = action.font.name
+                viewModelScope.launch {
+                    LostItemsRepository.getPreferencesManager()?.setAppFont(action.font)
+                }
                 _uiState.update { current ->
                     current.copy(settings = current.settings.copy(appFont = action.font))
                 }
             }
             is MainAction.ChangeTheme -> {
                 savedStateHandle[KEY_THEME] = action.themeMode.name
+                viewModelScope.launch {
+                    LostItemsRepository.getPreferencesManager()?.setThemeMode(action.themeMode)
+                }
                 _uiState.update { current ->
                     current.copy(settings = current.settings.copy(themeMode = action.themeMode))
                 }
             }
             is MainAction.ToggleNotifications -> {
                 savedStateHandle[KEY_NOTIF] = action.enabled
+                viewModelScope.launch {
+                    LostItemsRepository.getPreferencesManager()?.setNotificationsEnabled(action.enabled)
+                }
                 _uiState.update { current ->
                     current.copy(settings = current.settings.copy(notificationsEnabled = action.enabled))
                 }
             }
             is MainAction.ToggleMessageNotifications -> {
                 savedStateHandle[KEY_MSG_NOTIF] = action.enabled
+                viewModelScope.launch {
+                    LostItemsRepository.getPreferencesManager()?.setMessageNotificationsEnabled(action.enabled)
+                }
                 _uiState.update { current ->
                     current.copy(settings = current.settings.copy(messageNotificationsEnabled = action.enabled))
                 }
             }
             is MainAction.ToggleHideLastSeen -> {
                 savedStateHandle[KEY_HIDE_SEEN] = action.hide
+                viewModelScope.launch {
+                    LostItemsRepository.getPreferencesManager()?.setHideLastSeen(action.hide)
+                }
                 _uiState.update { current ->
                     current.copy(settings = current.settings.copy(hideLastSeen = action.hide))
                 }
             }
             is MainAction.ToggleAutoDeleteMessages -> {
                 savedStateHandle[KEY_AUTO_DELETE] = action.enabled
+                viewModelScope.launch {
+                    LostItemsRepository.getPreferencesManager()?.setAutoDeleteMessages(action.enabled)
+                }
                 _uiState.update { current ->
                     current.copy(settings = current.settings.copy(autoDeleteMessages = action.enabled))
+                }
+            }
+            MainAction.ClearLocalCache -> {
+                viewModelScope.launch {
+                    LostItemsRepository.clearLocalCache()
+                    _uiState.update {
+                        it.copy(
+                            lastSyncMillis = 0L,
+                            userMessage = UserMessage.CacheCleared
+                        )
+                    }
+                    retry.update { it + 1 }
                 }
             }
             MainAction.OpenBlacklistClicked -> {
@@ -614,6 +766,9 @@ class MainViewModel(
             }
             is MainAction.ChangeSortOrder -> {
                 savedStateHandle[KEY_SORT] = action.sortOrder.name
+                viewModelScope.launch {
+                    LostItemsRepository.getPreferencesManager()?.setSortOrder(action.sortOrder)
+                }
                 _uiState.update { it.copy(sortOrder = action.sortOrder) }
             }
             MainAction.LoadMore -> {
@@ -622,6 +777,7 @@ class MainViewModel(
             MainAction.PullToRefresh -> {
                 if (retryNotBefore?.hasNotPassedNow() == true) return
                 isPullRefreshingRequest = true
+                forceNetworkRefreshNext = true
                 retry.update { it + 1 }
             }
             MainAction.ResetFilters -> {
@@ -640,6 +796,7 @@ class MainViewModel(
                 if (LostItemsRepository.tokenProvider.token().isNullOrBlank()) {
                     LostItemsRepository.tokenProvider.update("token_${_uiState.value.profile.nickname}")
                 }
+                forceNetworkRefreshNext = true
                 retry.update { it + 1 }
             }
             is MainAction.ContactUserClicked -> {

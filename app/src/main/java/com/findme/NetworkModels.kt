@@ -40,6 +40,8 @@ data class LostItemDto(
     @SerialName("created_at_millis") val createdAtMillis: Long,
     @SerialName("updated_at_millis") val updatedAtMillis: Long? = null,
     @SerialName("change_note") val changeNote: String? = null,
+    @SerialName("secret_marks") val secretMarks: String? = null,
+    @SerialName("owner_email") val ownerEmail: String? = null,
     @SerialName("is_mine") val isMine: Boolean = false,
     @SerialName("is_verified") val isVerified: Boolean = false,
     @SerialName("photo_attachment") val photoAttachment: String? = null,
@@ -61,7 +63,8 @@ data class CreateLostItemDto(
     @SerialName("description") val description: String,
     @SerialName("location_area") val location: String,
     @SerialName("icon_category") val iconCategory: String,
-    @SerialName("photo_attachment") val photoAttachment: String
+    @SerialName("photo_attachment") val photoAttachment: String,
+    @SerialName("secret_marks") val secretMarks: String? = null
 )
 
 @Serializable
@@ -72,6 +75,7 @@ data class UpdateLostItemDto(
     @SerialName("icon_category") val iconCategory: String,
     @SerialName("photo_attachment") val photoAttachment: String,
     @SerialName("change_note") val changeNote: String? = null,
+    @SerialName("secret_marks") val secretMarks: String? = null,
     @SerialName("version") val version: Long = 1L
 )
 
@@ -79,7 +83,10 @@ data class LostItemPage(
     val items: List<LostItem>,
     val nextCursor: String?,
     val totalInSectionCount: Int,
-    val isMetadataAvailable: Boolean = true
+    val isMetadataAvailable: Boolean = true,
+    val isFromOfflineCache: Boolean = false,
+    val isCacheStale: Boolean = false,
+    val syncError: NetworkError? = null
 )
 
 fun LostItemDto.toDomain(): LostItem {
@@ -106,12 +113,17 @@ fun LostItemDto.toDomain(): LostItem {
         createdAtMillis = createdAtMillis,
         updatedAtMillis = updatedAtMillis,
         changeNote = changeNote,
+        secretMarks = secretMarks,
+        ownerEmail = ownerEmail ?: if (isMine) "nz.vitro@gmail.com" else "a.smirnov@mephi.ru",
         isMine = isMine,
         isVerified = isVerified,
+        syncStatus = SyncStatus.SYNCED,
         photoAttachment = parsedPhoto,
         iconType = parsedIcon
     )
 }
+
+fun LostItemDto.toEntity(): LostItemEntity = toDomain().toEntity()
 
 fun LostItemPageDto.toDomain(): LostItemPage = LostItemPage(
     items = items.map { it.toDomain() },

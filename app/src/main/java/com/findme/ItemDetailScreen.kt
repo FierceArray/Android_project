@@ -7,10 +7,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Share
@@ -163,9 +165,58 @@ fun ItemDetailScreen(
                     )
                 }
 
+                if (item.syncStatus == SyncStatus.PENDING) {
+                    Spacer(modifier = Modifier.height(AppDimens.paddingSmall))
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.CloudQueue,
+                            contentDescription = null,
+                            modifier = Modifier.size(AppDimens.iconSmall),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+
+                        Spacer(modifier = Modifier.width(AppDimens.radiusSmall))
+
+                        Text(
+                            text = stringResource(R.string.detail_sync_pending_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+
                 if (item.photoAttachment != PhotoAttachment.NONE) {
                     Spacer(modifier = Modifier.height(AppDimens.paddingMedium))
                     PhotoAttachmentBanner(photoAttachment = item.photoAttachment)
+                }
+
+                if (!item.secretMarks.isNullOrBlank() && item.isMine) {
+                    Spacer(modifier = Modifier.height(AppDimens.paddingMedium))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(AppDimens.radiusMedium))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                            .padding(AppDimens.paddingBannerIcon),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(AppDimens.iconSmall)
+                        )
+
+                        Spacer(modifier = Modifier.width(AppDimens.paddingSmall))
+
+                        Text(
+                            text = stringResource(R.string.detail_secret_marks, item.secretMarks),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(AppDimens.paddingMedium))

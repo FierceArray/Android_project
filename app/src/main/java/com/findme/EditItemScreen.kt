@@ -42,6 +42,7 @@ class EditItemViewModel(
     val categoryTitle = savedState.getStateFlow("title", "")
     val location = savedState.getStateFlow("location", "")
     val description = savedState.getStateFlow("description", "")
+    val secretMarks = savedState.getStateFlow("secretMarks", "")
     val changeNote = savedState.getStateFlow("changeNote", "")
     val iconCategoryName = savedState.getStateFlow("iconCategory", IconCategory.ELECTRONICS.name)
     val photoAttachmentName = savedState.getStateFlow("photo", PhotoAttachment.NONE.name)
@@ -62,6 +63,7 @@ class EditItemViewModel(
                 savedState["title"] = existing.category
                 savedState["location"] = existing.location
                 savedState["description"] = existing.description
+                savedState["secretMarks"] = existing.secretMarks ?: ""
                 savedState["changeNote"] = existing.changeNote ?: ""
                 savedState["iconCategory"] = existing.iconType.name
                 savedState["photo"] = existing.photoAttachment.name
@@ -70,6 +72,7 @@ class EditItemViewModel(
                 savedState["title"] = ""
                 savedState["location"] = ""
                 savedState["description"] = ""
+                savedState["secretMarks"] = ""
                 savedState["changeNote"] = ""
                 savedState["iconCategory"] = IconCategory.ELECTRONICS.name
                 savedState["photo"] = PhotoAttachment.NONE.name
@@ -78,14 +81,14 @@ class EditItemViewModel(
         }
 
         initialSnapshot = if (existing != null) {
-            "${existing.type.name}|${existing.category}|${existing.location}|${existing.description}|${existing.iconType.name}|${existing.photoAttachment.name}"
+            "${existing.type.name}|${existing.category}|${existing.location}|${existing.description}|${existing.secretMarks ?: ""}|${existing.iconType.name}|${existing.photoAttachment.name}"
         } else {
-            "${defaultType.name}||||${IconCategory.ELECTRONICS.name}|${PhotoAttachment.NONE.name}"
+            "${defaultType.name}|||||${IconCategory.ELECTRONICS.name}|${PhotoAttachment.NONE.name}"
         }
     }
 
     fun hasUnsavedChanges(): Boolean {
-        val current = "${itemTypeName.value}|${categoryTitle.value}|${location.value}|${description.value}|${iconCategoryName.value}|${photoAttachmentName.value}"
+        val current = "${itemTypeName.value}|${categoryTitle.value}|${location.value}|${description.value}|${secretMarks.value}|${iconCategoryName.value}|${photoAttachmentName.value}"
         return current != initialSnapshot || changeNote.value.isNotBlank()
     }
 
@@ -103,6 +106,10 @@ class EditItemViewModel(
 
     fun onDescriptionChange(value: String) {
         savedState["description"] = value
+    }
+
+    fun onSecretMarksChange(value: String) {
+        savedState["secretMarks"] = value
     }
 
     fun onChangeNoteChange(value: String) {
@@ -138,6 +145,7 @@ fun EditItemRouteScreen(
     val title by vm.categoryTitle.collectAsStateWithLifecycle()
     val location by vm.location.collectAsStateWithLifecycle()
     val description by vm.description.collectAsStateWithLifecycle()
+    val secretMarks by vm.secretMarks.collectAsStateWithLifecycle()
     val changeNote by vm.changeNote.collectAsStateWithLifecycle()
     val iconCategoryName by vm.iconCategoryName.collectAsStateWithLifecycle()
     val photoName by vm.photoAttachmentName.collectAsStateWithLifecycle()
@@ -202,6 +210,7 @@ fun EditItemRouteScreen(
                     tint = MaterialTheme.colorScheme.onSurface
                 )
             }
+
             Text(
                 text = if (isEditMode) {
                     stringResource(R.string.edit_title_update)
@@ -232,6 +241,7 @@ fun EditItemRouteScreen(
                         onClick = { vm.onTypeChange(ItemType.LOST) },
                         label = { Text(stringResource(R.string.edit_type_lost)) }
                     )
+
                     FilterChip(
                         selected = itemType == ItemType.FOUND,
                         onClick = { vm.onTypeChange(ItemType.FOUND) },
@@ -251,16 +261,19 @@ fun EditItemRouteScreen(
                     onClick = { vm.onIconCategoryChange(IconCategory.ELECTRONICS) },
                     label = { Text(stringResource(R.string.filter_electronics)) }
                 )
+
                 FilterChip(
                     selected = iconCategory == IconCategory.PET,
                     onClick = { vm.onIconCategoryChange(IconCategory.PET) },
                     label = { Text(stringResource(R.string.filter_pets)) }
                 )
+
                 FilterChip(
                     selected = iconCategory == IconCategory.DOCUMENT,
                     onClick = { vm.onIconCategoryChange(IconCategory.DOCUMENT) },
                     label = { Text(stringResource(R.string.filter_documents)) }
                 )
+
                 FilterChip(
                     selected = iconCategory == IconCategory.OTHER,
                     onClick = { vm.onIconCategoryChange(IconCategory.OTHER) },
@@ -295,6 +308,15 @@ fun EditItemRouteScreen(
                 shape = RoundedCornerShape(AppDimens.radiusMedium)
             )
 
+            OutlinedTextField(
+                value = secretMarks,
+                onValueChange = vm::onSecretMarksChange,
+                label = { Text(stringResource(R.string.edit_field_secret_marks)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(AppDimens.radiusMedium)
+            )
+
             if (isEditMode) {
                 OutlinedTextField(
                     value = changeNote,
@@ -324,24 +346,28 @@ fun EditItemRouteScreen(
                     selected = photoAttachment == PhotoAttachment.NONE,
                     onClick = { vm.onPhotoChange(PhotoAttachment.NONE) }
                 )
+
                 PhotoOptionCard(
                     label = stringResource(R.string.photo_phone),
                     icon = Icons.Default.PhoneAndroid,
                     selected = photoAttachment == PhotoAttachment.PHONE_PHOTO,
                     onClick = { vm.onPhotoChange(PhotoAttachment.PHONE_PHOTO) }
                 )
+
                 PhotoOptionCard(
                     label = stringResource(R.string.photo_pet),
                     icon = Icons.Default.Pets,
                     selected = photoAttachment == PhotoAttachment.PET_PHOTO,
                     onClick = { vm.onPhotoChange(PhotoAttachment.PET_PHOTO) }
                 )
+
                 PhotoOptionCard(
                     label = stringResource(R.string.photo_docs),
                     icon = Icons.Default.Description,
                     selected = photoAttachment == PhotoAttachment.DOCS_PHOTO,
                     onClick = { vm.onPhotoChange(PhotoAttachment.DOCS_PHOTO) }
                 )
+
                 PhotoOptionCard(
                     label = stringResource(R.string.photo_keys),
                     icon = Icons.Default.Key,
@@ -367,6 +393,7 @@ fun EditItemRouteScreen(
             ) {
                 Text(stringResource(R.string.action_cancel))
             }
+
             Button(
                 onClick = {
                     val saved = LostItemsRepository.saveItem(
@@ -377,7 +404,8 @@ fun EditItemRouteScreen(
                         location = location,
                         iconType = iconCategory,
                         photoAttachment = photoAttachment,
-                        changeNote = changeNote
+                        changeNote = changeNote,
+                        secretMarks = secretMarks
                     )
                     onSaved(saved)
                 },
@@ -430,7 +458,9 @@ private fun PhotoOptionCard(
                     tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+
             Spacer(modifier = Modifier.height(AppDimens.paddingSmall))
+
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,

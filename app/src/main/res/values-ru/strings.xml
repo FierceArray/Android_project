@@ -53,6 +53,20 @@
     <string name="warning_metadata_partial">Сервис проверки безопасности временно недоступен (показаны частичные данные без меток верификации).</string>
     <string name="badge_verified">Проверено</string>
 
+    <string name="cache_synced_at">Последние данные обновлены: %1$s</string>
+    <string name="cache_offline_banner_title">Нет сети: показаны сохранённые данные</string>
+    <string name="cache_stale_banner_title">Данные могут быть устаревшими</string>
+    <string name="cache_last_sync_subtitle">Последнее обновление: %1$s</string>
+    <string name="sync_status_pending">Ожидает отправки</string>
+    <string name="sync_status_failed">Ошибка синхронизации</string>
+    <string name="detail_sync_pending_hint">Сохранено на устройстве • Отправится при появлении сети</string>
+    <string name="detail_secret_marks">Скрытые приметы для проверки владения: %1$s</string>
+    <string name="edit_field_secret_marks">Скрытые приметы (только для проверки в чате)</string>
+    <string name="toast_sync_failed_using_cache">Не удалось обновить с сервера: показана сохранённая копия</string>
+    <string name="toast_cache_cleared">Сохранённый кэш анкет очищен</string>
+    <string name="alerts_dialog_title">Отклики и переписки</string>
+    <string name="action_close">Закрыть</string>
+
     <string name="auth_login_title">Вход в аккаунт</string>
     <string name="auth_register_title">Регистрация</string>
     <string name="auth_tab_login">Вход</string>
@@ -79,7 +93,7 @@
     <string name="toast_chat">Открытие защищенного чата...</string>
     <string name="toast_create">Анкета успешно сохранена</string>
     <string name="toast_deleted">Анкета удалена</string>
-    <string name="toast_notifications">Новых уведомлений нет</string>
+    <string name="toast_notifications">Активных откликов и переписок пока нет</string>
     <string name="toast_blacklist">Чёрный список пуст</string>
     <string name="toast_profile_saved">Профиль сохранён</string>
 
@@ -161,6 +175,10 @@
     <string name="settings_notif_toggle">Включить уведомления о совпадениях</string>
     <string name="settings_notif_messages_toggle">Включить уведомления о новых сообщениях</string>
 
+    <string name="settings_storage_title">Локальные данные и кэш</string>
+    <string name="settings_storage_desc">Очистить сохранённые анкеты для проверки загрузки без кэша</string>
+    <string name="settings_clear_cache_button">Очистить кэш анкет</string>
+
     <string name="settings_privacy_title">Конфиденциальность</string>
     <string name="settings_privacy_desc">Настройки видимости профиля и хранения чатов</string>
     <string name="settings_privacy_hide_seen">Скрывать время захода в сеть у профиля</string>
@@ -168,7 +186,7 @@
     <string name="settings_privacy_blacklist">Чёрный список пользователей</string>
 
     <string name="cd_profile">Профиль</string>
-    <string name="cd_settings">Настройки</string>
+    <string name="cd_settings">Settings</string>
     <string name="cd_back">Назад</string>
     <string name="cd_add">Добавить</string>
     <string name="cd_notifications">Уведомления</string>

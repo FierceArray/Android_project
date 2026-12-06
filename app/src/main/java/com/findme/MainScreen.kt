@@ -19,15 +19,19 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Assignment
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
@@ -78,6 +82,24 @@ import androidx.navigation3.ui.NavDisplay
 import com.findme.ui.theme.AppDimens
 import com.findme.ui.theme.FindMeTheme
 
+private data class ChatThreadUiModel(
+    val itemId: String,
+    val peerDisplayName: String,
+    val itemTitleAndLocation: String,
+    val lastMessagePreview: String,
+    val lastMessageTimestamp: Long
+)
+
+private fun resolvePeerDisplayName(peerEmail: String, fallbackName: String?): String {
+    val cleanEmail = peerEmail.trim().lowercase()
+    return when {
+        cleanEmail == "nz.vitro@gmail.com" -> "Анастасия Зотова (@nz_vitro)"
+        cleanEmail == "a.smirnov@mephi.ru" -> "Алексей Смирнов (@sherlock_mephi)"
+        !fallbackName.isNullOrBlank() -> "$fallbackName (@${cleanEmail.substringBefore("@")})"
+        else -> "@${cleanEmail.substringBefore("@")}"
+    }
+}
+
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
 fun MainScreenContainer(
@@ -91,6 +113,7 @@ fun MainScreenContainer(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val allRepoItems by LostItemsRepository.allItems.collectAsStateWithLifecycle()
     val allChatMessages by LostItemsRepository.chatMessages.collectAsStateWithLifecycle()
+    val itemsWithMessages by LostItemsRepository.itemsWithMessages.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
     val context = LocalContext.current
@@ -108,6 +131,7 @@ fun MainScreenContainer(
     val keyboardController = LocalSoftwareKeyboardController.current
 
     var isSearchFocused by remember { mutableStateOf(false) }
+    var showChatsDialog by rememberSaveable { mutableStateOf(false) }
     val density = LocalDensity.current
     val isImeVisible = WindowInsets.ime.getBottom(density) > 0
 
@@ -167,6 +191,8 @@ fun MainScreenContainer(
         UserMessage.Notifications -> stringResource(R.string.toast_notifications)
         UserMessage.BlacklistOpened -> stringResource(R.string.toast_blacklist)
         UserMessage.ProfileSaved -> stringResource(R.string.toast_profile_saved)
+        UserMessage.SyncFailedUsingCache -> stringResource(R.string.toast_sync_failed_using_cache)
+        UserMessage.CacheCleared -> stringResource(R.string.toast_cache_cleared)
         null -> null
     }
 
@@ -200,6 +226,132 @@ fun MainScreenContainer(
         themeMode = uiState.settings.themeMode,
         appFont = uiState.settings.appFont
     ) {
+        if (showChatsDialog) {
+            val activeUserEmail = uiState.profile.email
+            val chatThreads = remember(itemsWithMessages, allChatMessages, activeUserEmail) {
+                itemsWithMessages
+                    .distinctBy { it.item.id }
+                    .mapNotNull { relation ->
+                        val sortedMsgs = relation.messages.sortedBy { it.timestampMillis }
+                        val lastMsg = sortedMsgs.lastOrNull() ?: return@mapNotNull null
+                        val isOwner = relation.item.ownerEmail.equals(activeUserEmail, ignoreCase = true)
+                        val hasMyMessages = sortedMsgs.any {
+                            it.senderEmail.equals(activeUserEmail, ignoreCase = true)
+                        }
+                        if (!isOwner && !hasMyMessages) return@mapNotNull null
+
+                        val peerMsg = sortedMsgs.lastOrNull {
+                            !it.senderEmail.equals(activeUserEmail, ignoreCase = true)
+                        }
+                        val peerEmail = when {
+                            peerMsg != null -> peerMsg.senderEmail
+                            !isOwner -> relation.item.ownerEmail
+                            activeUserEmail.equals("a.smirnov@mephi.ru", ignoreCase = true) -> "nz.vitro@gmail.com"
+                            else -> "a.smirnov@mephi.ru"
+                        }
+                        val peerDisplay = resolvePeerDisplayName(peerEmail, peerMsg?.senderName)
+                        val lastSenderPrefix = if (lastMsg.senderEmail.equals(activeUserEmail, ignoreCase = true)) {
+                            "${uiState.profile.fullName}: "
+                        } else {
+                            "${lastMsg.senderName}: "
+                        }
+
+                        ChatThreadUiModel(
+                            itemId = relation.item.id,
+                            peerDisplayName = peerDisplay,
+                            itemTitleAndLocation = "${relation.item.category} • ${relation.item.location}",
+                            lastMessagePreview = "$lastSenderPrefix${lastMsg.text}",
+                            lastMessageTimestamp = lastMsg.timestampMillis
+                        )
+                    }
+                    .sortedByDescending { it.lastMessageTimestamp }
+            }
+
+            AlertDialog(
+                onDismissRequest = { showChatsDialog = false },
+                title = {
+                    Text(
+                        text = stringResource(R.string.alerts_dialog_title),
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                },
+                text = {
+                    if (chatThreads.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.toast_notifications),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = AppDimens.dialogListMaxHeight),
+                            verticalArrangement = Arrangement.spacedBy(AppDimens.paddingSmall)
+                        ) {
+                            items(chatThreads, key = { it.itemId }) { thread ->
+                                Surface(
+                                    shape = RoundedCornerShape(AppDimens.radiusMedium),
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(AppDimens.radiusMedium))
+                                        .clickable {
+                                            showChatsDialog = false
+                                            backStack.add(ChatRoute(itemId = thread.itemId))
+                                        }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(AppDimens.paddingBannerIcon),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.Chat,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+
+                                        Spacer(modifier = Modifier.width(AppDimens.paddingSmall))
+
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = thread.peerDisplayName,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+
+                                            Text(
+                                                text = thread.itemTitleAndLocation,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+
+                                            Spacer(modifier = Modifier.height(AppDimens.radiusSmall))
+
+                                            Text(
+                                                text = thread.lastMessagePreview,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showChatsDialog = false }) {
+                        Text(stringResource(R.string.action_close))
+                    }
+                }
+            )
+        }
+
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -303,6 +455,12 @@ fun MainScreenContainer(
                                             focusManager.clearFocus()
                                             keyboardController?.hide()
                                             backStack.add(ChatRoute(itemId = action.itemId))
+                                        }
+                                        MainAction.NotificationsClicked -> {
+                                            isSearchFocused = false
+                                            focusManager.clearFocus()
+                                            keyboardController?.hide()
+                                            showChatsDialog = true
                                         }
                                         MainAction.PullToRefresh,
                                         MainAction.RetryLoad,
@@ -440,7 +598,9 @@ fun MainScreenContainer(
                                 LostItemsRepository.getItemById(route.itemId)
                             }
                             val itemMessages = remember(route.itemId, allChatMessages) {
-                                allChatMessages.filter { it.itemId == route.itemId }
+                                allChatMessages
+                                    .filter { it.itemId == route.itemId }
+                                    .sortedBy { it.timestampMillis }
                             }
                             ChatScreen(
                                 item = item,
@@ -521,6 +681,10 @@ fun MainScreenContainer(
                                     when (action) {
                                         MainAction.CloseSettings -> {
                                             if (backStack.size > 1) backStack.removeLastOrNull()
+                                        }
+                                        MainAction.ClearLocalCache -> {
+                                            LostItemsRepository.setOnlineStatus(connectivityObserver.isCurrentlyConnected())
+                                            viewModel.onAction(MainAction.ClearLocalCache)
                                         }
                                         else -> viewModel.onAction(action)
                                     }
@@ -909,6 +1073,41 @@ fun FeedListPane(
                 }
 
                 is FeedState.Content -> {
+                    if (feed.isFromOfflineCache || feed.isCacheStale) {
+                        item {
+                            OfflineCacheBanner(
+                                isFromOfflineCache = feed.isFromOfflineCache,
+                                lastSyncMillis = if (feed.lastSyncMillis > 0L) feed.lastSyncMillis else state.lastSyncMillis,
+                                onRefreshClick = { onAction(MainAction.PullToRefresh) }
+                            )
+                        }
+                    } else if (feed.lastSyncMillis > 0L || state.lastSyncMillis > 0L) {
+                        item {
+                            val syncMillis = if (feed.lastSyncMillis > 0L) feed.lastSyncMillis else state.lastSyncMillis
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(AppDimens.radiusSmall)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CloudDone,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(AppDimens.iconSmall),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+
+                                Text(
+                                    text = stringResource(
+                                        R.string.cache_synced_at,
+                                        formatMillisToUserTime(syncMillis)
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
                     if (!feed.isMetadataAvailable) {
                         item {
                             Card(
@@ -1084,6 +1283,67 @@ fun FeedListPane(
                         Icon(Icons.Default.Add, contentDescription = stringResource(R.string.cd_add))
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OfflineCacheBanner(
+    isFromOfflineCache: Boolean,
+    lastSyncMillis: Long,
+    onRefreshClick: () -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.12f)
+        ),
+        shape = RoundedCornerShape(AppDimens.radiusMedium),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(AppDimens.paddingBannerIcon),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Default.CloudOff,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error
+            )
+
+            Spacer(modifier = Modifier.width(AppDimens.paddingSmall))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (isFromOfflineCache) {
+                        stringResource(R.string.cache_offline_banner_title)
+                    } else {
+                        stringResource(R.string.cache_stale_banner_title)
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                if (lastSyncMillis > 0L) {
+                    Text(
+                        text = stringResource(
+                            R.string.cache_last_sync_subtitle,
+                            formatMillisToUserTime(lastSyncMillis)
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            IconButton(onClick = onRefreshClick) {
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = stringResource(R.string.action_retry),
+                    tint = MaterialTheme.colorScheme.primary
+                )
             }
         }
     }

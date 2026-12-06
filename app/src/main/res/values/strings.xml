@@ -53,6 +53,20 @@
     <string name="warning_metadata_partial">Campus verification metadata is temporarily unavailable (showing partial data).</string>
     <string name="badge_verified">Verified</string>
 
+    <string name="cache_synced_at">Latest data updated: %1$s</string>
+    <string name="cache_offline_banner_title">Offline mode: showing saved data</string>
+    <string name="cache_stale_banner_title">Data may be outdated</string>
+    <string name="cache_last_sync_subtitle">Last successful update: %1$s</string>
+    <string name="sync_status_pending">Pending sync</string>
+    <string name="sync_status_failed">Sync failed</string>
+    <string name="detail_sync_pending_hint">Saved on device • Will be sent when online</string>
+    <string name="detail_secret_marks">Hidden ownership signs: %1$s</string>
+    <string name="edit_field_secret_marks">Hidden signs (only for ownership verification)</string>
+    <string name="toast_sync_failed_using_cache">Network unavailable: showing saved local copy</string>
+    <string name="toast_cache_cleared">Saved cache cleared</string>
+    <string name="alerts_dialog_title">Responses &amp; Active Chats</string>
+    <string name="action_close">Close</string>
+
     <string name="auth_login_title">Sign In</string>
     <string name="auth_register_title">Create Account</string>
     <string name="auth_tab_login">Sign In</string>
@@ -79,7 +93,7 @@
     <string name="toast_chat">Opening secure chat...</string>
     <string name="toast_create">Report saved successfully</string>
     <string name="toast_deleted">Report deleted</string>
-    <string name="toast_notifications">No new notifications</string>
+    <string name="toast_notifications">No active responses or chats yet</string>
     <string name="toast_blacklist">Blacklist is empty</string>
     <string name="toast_profile_saved">Profile updated</string>
 
@@ -160,6 +174,10 @@
     <string name="settings_notif_desc">Receive alerts about automatic matches and chat messages</string>
     <string name="settings_notif_toggle">Enable match notifications</string>
     <string name="settings_notif_messages_toggle">Enable new message notifications</string>
+
+    <string name="settings_storage_title">Local Data &amp; Cache</string>
+    <string name="settings_storage_desc">Clear saved offline reports to test loading without cache</string>
+    <string name="settings_clear_cache_button">Clear saved reports cache</string>
 
     <string name="settings_privacy_title">Privacy &amp; Security</string>
     <string name="settings_privacy_desc">Manage profile visibility and chat retention</string>

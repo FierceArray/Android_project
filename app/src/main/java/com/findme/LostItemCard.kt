@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Image
@@ -149,6 +151,34 @@ fun LostItemCard(
                         contentDescription = null,
                         modifier = Modifier.size(AppDimens.iconSmall),
                         tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                if (item.syncStatus == SyncStatus.PENDING) {
+                    Icon(
+                        imageVector = Icons.Default.CloudQueue,
+                        contentDescription = stringResource(R.string.sync_status_pending),
+                        modifier = Modifier.size(AppDimens.iconSmall),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+
+                    Text(
+                        text = stringResource(R.string.sync_status_pending),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                } else if (item.syncStatus == SyncStatus.FAILED) {
+                    Icon(
+                        imageVector = Icons.Default.CloudOff,
+                        contentDescription = stringResource(R.string.sync_status_failed),
+                        modifier = Modifier.size(AppDimens.iconSmall),
+                        tint = MaterialTheme.colorScheme.error
+                    )
+
+                    Text(
+                        text = stringResource(R.string.sync_status_failed),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.error
                     )
                 }
             }

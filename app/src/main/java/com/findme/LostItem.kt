@@ -22,6 +22,12 @@ enum class PhotoAttachment {
     NONE, PHONE_PHOTO, PET_PHOTO, DOCS_PHOTO, KEYS_PHOTO
 }
 
+enum class SyncStatus {
+    SYNCED,
+    PENDING,
+    FAILED
+}
+
 data class LostItem(
     val id: String,
     val type: ItemType,
@@ -31,8 +37,11 @@ data class LostItem(
     val createdAtMillis: Long,
     val updatedAtMillis: Long? = null,
     val changeNote: String? = null,
+    val secretMarks: String? = null,
+    val ownerEmail: String = "nz.vitro@gmail.com",
     val isMine: Boolean = false,
     val isVerified: Boolean = false,
+    val syncStatus: SyncStatus = SyncStatus.SYNCED,
     val photoAttachment: PhotoAttachment = PhotoAttachment.NONE,
     val iconType: IconCategory
 ) {

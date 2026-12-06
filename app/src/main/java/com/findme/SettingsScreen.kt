@@ -10,10 +10,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.FontDownload
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -54,7 +56,9 @@ fun SettingsScreen(
                     tint = MaterialTheme.colorScheme.onSurface
                 )
             }
+
             Spacer(modifier = Modifier.width(AppDimens.paddingSmall))
+
             Text(
                 text = stringResource(R.string.settings_title),
                 style = MaterialTheme.typography.headlineMedium,
@@ -85,16 +89,19 @@ fun SettingsScreen(
                     onClick = { onAction(MainAction.ChangeFont(AppFont.OPEN_SANS)) },
                     label = { Text(stringResource(R.string.font_open_sans)) }
                 )
+
                 FilterChip(
                     selected = settings.appFont == AppFont.MONTSERRAT,
                     onClick = { onAction(MainAction.ChangeFont(AppFont.MONTSERRAT)) },
                     label = { Text(stringResource(R.string.font_montserrat)) }
                 )
+
                 FilterChip(
                     selected = settings.appFont == AppFont.LATO,
                     onClick = { onAction(MainAction.ChangeFont(AppFont.LATO)) },
                     label = { Text(stringResource(R.string.font_lato)) }
                 )
+
                 FilterChip(
                     selected = settings.appFont == AppFont.INTER,
                     onClick = { onAction(MainAction.ChangeFont(AppFont.INTER)) },
@@ -125,11 +132,13 @@ fun SettingsScreen(
                     onClick = { onAction(MainAction.ChangeTheme(ThemeMode.SYSTEM)) },
                     label = { Text(stringResource(R.string.theme_system)) }
                 )
+
                 FilterChip(
                     selected = settings.themeMode == ThemeMode.LIGHT,
                     onClick = { onAction(MainAction.ChangeTheme(ThemeMode.LIGHT)) },
                     label = { Text(stringResource(R.string.theme_light)) }
                 )
+
                 FilterChip(
                     selected = settings.themeMode == ThemeMode.DARK,
                     onClick = { onAction(MainAction.ChangeTheme(ThemeMode.DARK)) },
@@ -174,6 +183,7 @@ fun SettingsScreen(
                     checked = settings.notificationsEnabled,
                     onCheckedChange = { onAction(MainAction.ToggleNotifications(it)) }
                 )
+
                 SettingsCheckboxRow(
                     title = stringResource(R.string.settings_notif_messages_toggle),
                     checked = settings.messageNotificationsEnabled,
@@ -182,7 +192,36 @@ fun SettingsScreen(
             }
         }
 
-        // Конфиденциальность
+        SettingsSectionCard(
+            title = stringResource(R.string.settings_storage_title),
+            subtitle = stringResource(R.string.settings_storage_desc),
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.Storage,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+        ) {
+            OutlinedButton(
+                onClick = { onAction(MainAction.ClearLocalCache) },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = MaterialTheme.colorScheme.error
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Default.DeleteSweep,
+                    contentDescription = null,
+                    modifier = Modifier.size(AppDimens.iconSmall)
+                )
+
+                Spacer(modifier = Modifier.width(AppDimens.paddingSmall))
+
+                Text(stringResource(R.string.settings_clear_cache_button))
+            }
+        }
+
         SettingsSectionCard(
             title = stringResource(R.string.settings_privacy_title),
             subtitle = stringResource(R.string.settings_privacy_desc),
@@ -200,12 +239,15 @@ fun SettingsScreen(
                     checked = settings.hideLastSeen,
                     onCheckedChange = { onAction(MainAction.ToggleHideLastSeen(it)) }
                 )
+
                 SettingsCheckboxRow(
                     title = stringResource(R.string.settings_privacy_auto_delete),
                     checked = settings.autoDeleteMessages,
                     onCheckedChange = { onAction(MainAction.ToggleAutoDeleteMessages(it)) }
                 )
+
                 Spacer(modifier = Modifier.height(AppDimens.paddingSmall))
+
                 Button(
                     onClick = { onAction(MainAction.OpenBlacklistClicked) },
                     modifier = Modifier.fillMaxWidth(),
@@ -218,7 +260,9 @@ fun SettingsScreen(
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.background
                     )
+
                     Spacer(modifier = Modifier.width(AppDimens.paddingSmall))
+
                     Text(
                         text = stringResource(R.string.settings_privacy_blacklist),
                         color = MaterialTheme.colorScheme.background
@@ -244,20 +288,26 @@ private fun SettingsSectionCard(
         Column(modifier = Modifier.padding(AppDimens.paddingMedium)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 icon()
+
                 Spacer(modifier = Modifier.width(AppDimens.paddingSmall))
+
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
+
             Spacer(modifier = Modifier.height(AppDimens.paddingSmall))
+
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
             Spacer(modifier = Modifier.height(AppDimens.paddingMedium))
+
             content()
         }
     }
@@ -285,6 +335,7 @@ fun SettingsCheckboxRow(
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f)
         )
+
         Checkbox(
             checked = checked,
             onCheckedChange = null

@@ -26,4 +26,5 @@ object AppDimens {
     val skeletonHeight = 20.dp
     val skeletonWidthLong = 150.dp
     val skeletonWidthShort = 100.dp
+    val dialogListMaxHeight = 360.dp
 }
