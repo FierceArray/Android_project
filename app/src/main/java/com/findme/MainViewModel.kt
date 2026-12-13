@@ -75,6 +75,7 @@ data class ProfileUiState(
     val fullName: String = "Анастасия Зотова",
     val nickname: String = "nz_vitro",
     val email: String = "nz.vitro@gmail.com",
+    val avatarPreset: AvatarPreset = AvatarPreset.DEFAULT_CAT_EARS,
     val isEditing: Boolean = false,
     val draftName: String = "Анастасия Зотова",
     val draftNickname: String = "nz_vitro",
@@ -125,6 +126,7 @@ sealed interface MainAction {
     data object StartEditProfile : MainAction
     data object CancelEditProfile : MainAction
     data object SaveProfile : MainAction
+    data class SelectAvatarPreset(val preset: AvatarPreset) : MainAction
     data class UpdateDraftName(val name: String) : MainAction
     data class UpdateDraftNickname(val nickname: String) : MainAction
     data class UpdateDraftEmail(val email: String) : MainAction
@@ -250,6 +252,9 @@ class MainViewModel @Inject constructor(
     fun getItemById(itemId: String?): LostItem? =
         repository.getItemById(itemId)
 
+    fun resolveAvatarForEmail(email: String): AvatarPreset =
+        repository.getProfileStatsForUser(email).avatarPreset
+
     fun setOnlineStatus(online: Boolean) {
         repository.setOnlineStatus(online)
     }
@@ -315,7 +320,13 @@ class MainViewModel @Inject constructor(
                 savedStateHandle[KEY_HIDE_SEEN] = stored.hideLastSeen
                 savedStateHandle[KEY_AUTO_DELETE] = stored.autoDeleteMessages
 
+                for ((emailKey, savedPreset) in stored.avatarByEmail) {
+                    repository.setAvatarPresetForUser(emailKey, savedPreset)
+                }
+
                 val stats = repository.getProfileStatsForUser(stored.userEmail)
+                val resolvedAvatar = stored.avatarByEmail[stored.userEmail.trim().lowercase()]
+                    ?: stats.avatarPreset
 
                 _uiState.update { current ->
                     val updatedProfile = if (!current.profile.isEditing) {
@@ -323,6 +334,7 @@ class MainViewModel @Inject constructor(
                             fullName = stored.userFullName,
                             nickname = stored.userNickname,
                             email = stored.userEmail,
+                            avatarPreset = resolvedAvatar,
                             draftName = stored.userFullName,
                             draftNickname = stored.userNickname,
                             draftEmail = stored.userEmail,
@@ -332,7 +344,7 @@ class MainViewModel @Inject constructor(
                             lostReportsCount = stats.lostReportsCount
                         )
                     } else {
-                        current.profile
+                        current.profile.copy(avatarPreset = resolvedAvatar)
                     }
                     current.copy(
                         profile = updatedProfile,
@@ -376,6 +388,7 @@ class MainViewModel @Inject constructor(
             fullName = savedName,
             nickname = savedNick,
             email = savedEmail,
+            avatarPreset = stats.avatarPreset,
             isEditing = savedStateHandle.get<Boolean>(KEY_PROFILE_EDITING) ?: false,
             draftName = savedStateHandle.get<String>(KEY_DRAFT_NAME) ?: savedName,
             draftNickname = savedStateHandle.get<String>(KEY_DRAFT_NICK) ?: savedNick,
@@ -707,6 +720,7 @@ class MainViewModel @Inject constructor(
                             fullName = newName,
                             nickname = newNick,
                             email = newEmail,
+                            avatarPreset = stats.avatarPreset,
                             isEditing = false,
                             draftName = newName,
                             draftNickname = newNick,
@@ -717,6 +731,20 @@ class MainViewModel @Inject constructor(
                             lostReportsCount = stats.lostReportsCount
                         ),
                         userMessage = UserMessage.ProfileSaved
+                    )
+                }
+            }
+            is MainAction.SelectAvatarPreset -> {
+                val email = _uiState.value.profile.email
+                val updatedStats = repository.setAvatarPresetForUser(email, action.preset)
+                viewModelScope.launch {
+                    preferencesManager?.setUserAvatarPreset(email, action.preset)
+                }
+                _uiState.update { current ->
+                    current.copy(
+                        profile = current.profile.copy(
+                            avatarPreset = updatedStats.avatarPreset
+                        )
                     )
                 }
             }
@@ -759,6 +787,7 @@ class MainViewModel @Inject constructor(
                             fullName = action.fullName,
                             nickname = cleanNick,
                             email = action.email,
+                            avatarPreset = stats.avatarPreset,
                             isEditing = false,
                             draftName = action.fullName,
                             draftNickname = cleanNick,

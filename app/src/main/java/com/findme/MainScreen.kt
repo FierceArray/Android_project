@@ -34,7 +34,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Info
@@ -101,6 +100,7 @@ import com.findme.ui.theme.FindMeTheme
 private data class ChatThreadUiModel(
     val itemId: String,
     val peerDisplayName: String,
+    val peerAvatar: AvatarPreset,
     val itemTitleAndLocation: String,
     val lastMessagePreview: String,
     val lastMessageTimestamp: Long
@@ -254,7 +254,13 @@ fun MainScreenContainer(
         if (showChatsDialog) {
             val activeUserEmail = uiState.profile.email
             val isModerator = activeUserEmail.equals("moderator@findme.ru", ignoreCase = true)
-            val chatThreads = remember(chatThreadSummaries, allChatMessages, activeUserEmail, isModerator) {
+            val chatThreads = remember(
+                chatThreadSummaries,
+                allChatMessages,
+                activeUserEmail,
+                isModerator,
+                uiState.profile.avatarPreset
+            ) {
                 chatThreadSummaries
                     .distinctBy { it.itemId }
                     .mapNotNull { relation ->
@@ -291,6 +297,7 @@ fun MainScreenContainer(
                             else -> "a.smirnov@mephi.ru"
                         }
                         val peerDisplay = resolvePeerDisplayName(peerEmail, peerMsg?.senderName)
+                        val peerAvatar = viewModel.resolveAvatarForEmail(peerEmail)
                         val lastSenderPrefix = if (lastMsg.senderEmail.equals(activeUserEmail, ignoreCase = true)) {
                             "${uiState.profile.fullName}: "
                         } else {
@@ -300,6 +307,7 @@ fun MainScreenContainer(
                         ChatThreadUiModel(
                             itemId = relation.itemId,
                             peerDisplayName = peerDisplay,
+                            peerAvatar = peerAvatar,
                             itemTitleAndLocation = "${relation.item.category} • ${relation.item.location}",
                             lastMessagePreview = "$lastSenderPrefix${lastMsg.text}",
                             lastMessageTimestamp = lastMsg.timestampMillis
@@ -346,10 +354,9 @@ fun MainScreenContainer(
                                         modifier = Modifier.padding(AppDimens.paddingBannerIcon),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.Chat,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary
+                                        UserAvatarBadge(
+                                            preset = thread.peerAvatar,
+                                            size = AppDimens.iconTouchTarget
                                         )
 
                                         Spacer(modifier = Modifier.width(AppDimens.paddingSmall))
@@ -447,6 +454,7 @@ fun MainScreenContainer(
                         entry<RoleSelectionRoute> {
                             RoleSelectionScreen(
                                 trustRating = uiState.profile.trustRating,
+                                avatarPreset = uiState.profile.avatarPreset,
                                 onRoleSelected = { selectedRole ->
                                     viewModel.setOnlineStatus(connectivityObserver.isCurrentlyConnected())
                                     viewModel.onAction(MainAction.SelectRole(selectedRole))
@@ -677,6 +685,8 @@ fun MainScreenContainer(
                                 item = item,
                                 currentUserName = uiState.profile.fullName,
                                 currentUserEmail = uiState.profile.email,
+                                currentUserAvatar = uiState.profile.avatarPreset,
+                                resolveAvatarForEmail = viewModel::resolveAvatarForEmail,
                                 messages = itemMessages,
                                 dealStage = currentStage,
                                 onSendMessage = { text ->

@@ -2,6 +2,7 @@ package com.findme
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,7 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
@@ -37,6 +37,7 @@ import com.findme.ui.theme.AppDimens
 @Composable
 fun RoleSelectionScreen(
     trustRating: String,
+    avatarPreset: AvatarPreset = AvatarPreset.DEFAULT_CAT_EARS,
     onRoleSelected: (AppRole) -> Unit,
     onOpenProfile: () -> Unit,
     modifier: Modifier = Modifier
@@ -76,11 +77,14 @@ fun RoleSelectionScreen(
                     .semantics(mergeDescendants = true) { role = Role.Button }
                     .padding(AppDimens.paddingSmall)
             ) {
-                Icon(
-                    imageVector = Icons.Default.Person,
-                    contentDescription = stringResource(R.string.cd_profile),
-                    tint = MaterialTheme.colorScheme.primary
-                )
+                Box(contentAlignment = Alignment.BottomEnd) {
+                    UserAvatarBadge(
+                        preset = avatarPreset,
+                        size = AppDimens.iconTouchTarget
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(AppDimens.radiusSmall))
 
                 Badge(containerColor = MaterialTheme.colorScheme.onSurface) {
                     Text(

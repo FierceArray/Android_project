@@ -62,6 +62,8 @@ fun ChatScreen(
     item: LostItem?,
     currentUserName: String,
     currentUserEmail: String,
+    currentUserAvatar: AvatarPreset = AvatarPreset.DEFAULT_CAT_EARS,
+    resolveAvatarForEmail: (String) -> AvatarPreset = { AvatarPreset.DEFAULT_CAT_EARS },
     messages: List<ChatMessage>,
     dealStage: DealStage = DealStage.ACTIVE,
     onSendMessage: (String) -> Unit,
@@ -82,6 +84,12 @@ fun ChatScreen(
             (dealStage == DealStage.PROPOSED_BY_PEER && isOwner)
     val isSelfProposed = (dealStage == DealStage.PROPOSED_BY_OWNER && isOwner) ||
             (dealStage == DealStage.PROPOSED_BY_PEER && !isOwner)
+
+    val peerEmailInChat = remember(messages, item, currentUserEmail) {
+        messages.lastOrNull { !it.senderEmail.equals(currentUserEmail, ignoreCase = true) }?.senderEmail
+            ?: if (!isOwner && item != null) item.ownerEmail else "a.smirnov@mephi.ru"
+    }
+    val peerAvatar = resolveAvatarForEmail(peerEmailInChat)
 
     if (showCompleteDealDialog) {
         AlertDialog(
@@ -159,6 +167,13 @@ fun ChatScreen(
                 )
             }
 
+            UserAvatarBadge(
+                preset = peerAvatar,
+                size = AppDimens.iconTouchTarget
+            )
+
+            Spacer(modifier = Modifier.width(AppDimens.paddingSmall))
+
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = item?.category ?: stringResource(R.string.chat_title),
@@ -231,9 +246,16 @@ fun ChatScreen(
             verticalArrangement = Arrangement.spacedBy(AppDimens.paddingSmall)
         ) {
             items(messages, key = { it.id }) { msg ->
+                val isOwn = msg.senderEmail.equals(currentUserEmail, ignoreCase = true)
+                val senderAvatar = if (isOwn) {
+                    currentUserAvatar
+                } else {
+                    resolveAvatarForEmail(msg.senderEmail)
+                }
                 ChatMessageBubble(
                     msg = msg,
-                    isOwn = msg.senderEmail.equals(currentUserEmail, ignoreCase = true),
+                    isOwn = isOwn,
+                    senderAvatar = senderAvatar,
                     onRetryMessage = onRetryMessage
                 )
             }
@@ -374,12 +396,23 @@ private fun DealStageControlBanner(
 private fun ChatMessageBubble(
     msg: ChatMessage,
     isOwn: Boolean,
+    senderAvatar: AvatarPreset,
     onRetryMessage: (String) -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = if (isOwn) Arrangement.End else Arrangement.Start
+        horizontalArrangement = if (isOwn) Arrangement.End else Arrangement.Start,
+        verticalAlignment = Alignment.Bottom
     ) {
+        if (!isOwn) {
+            UserAvatarBadge(
+                preset = senderAvatar,
+                size = AppDimens.paddingLarge + AppDimens.paddingSmall
+            )
+
+            Spacer(modifier = Modifier.width(AppDimens.paddingSmall))
+        }
+
         Surface(
             shape = RoundedCornerShape(AppDimens.radiusLarge),
             color = when {
@@ -462,6 +495,15 @@ private fun ChatMessageBubble(
                     }
                 }
             }
+        }
+
+        if (isOwn) {
+            Spacer(modifier = Modifier.width(AppDimens.paddingSmall))
+
+            UserAvatarBadge(
+                preset = senderAvatar,
+                size = AppDimens.paddingLarge + AppDimens.paddingSmall
+            )
         }
     }
 }

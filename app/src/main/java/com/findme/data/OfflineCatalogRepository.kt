@@ -166,6 +166,7 @@ class OfflineCatalogRepository @Inject constructor(
         location: String,
         iconType: IconCategory,
         photoAttachment: PhotoAttachment,
+        customPhotoPath: String?,
         changeNote: String,
         secretMarks: String
     ): LostItem = LostItemsRepository.saveItem(
@@ -176,6 +177,7 @@ class OfflineCatalogRepository @Inject constructor(
         location = location,
         iconType = iconType,
         photoAttachment = photoAttachment,
+        customPhotoPath = customPhotoPath,
         changeNote = changeNote,
         secretMarks = secretMarks
     )
@@ -235,6 +237,9 @@ class OfflineCatalogRepository @Inject constructor(
 
     override fun getProfileStatsForUser(email: String): UserProfileStats =
         LostItemsRepository.getProfileStatsForUser(email)
+
+    override fun setAvatarPresetForUser(email: String, preset: AvatarPreset): UserProfileStats =
+        LostItemsRepository.setAvatarPresetForUser(email, preset)
 
     override fun awardDealCompletionStats(email: String): UserProfileStats =
         LostItemsRepository.awardDealCompletionStats(email)

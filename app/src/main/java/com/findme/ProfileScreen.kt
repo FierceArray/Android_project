@@ -3,6 +3,9 @@ package com.findme
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +30,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
@@ -50,9 +52,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -120,20 +125,10 @@ fun ProfileScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Box(contentAlignment = Alignment.BottomEnd) {
-                    Box(
-                        modifier = Modifier
-                            .size(AppDimens.iconEmptyState)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Person,
-                            contentDescription = null,
-                            modifier = Modifier.size(AppDimens.iconTouchTarget),
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
+                    UserAvatarBadge(
+                        preset = profile.avatarPreset,
+                        size = AppDimens.iconEmptyState
+                    )
 
                     Badge(containerColor = MaterialTheme.colorScheme.onSurface) {
                         Text(
@@ -156,6 +151,58 @@ fun ProfileScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
+
+                Spacer(modifier = Modifier.height(AppDimens.paddingMedium))
+
+                Text(
+                    text = stringResource(R.string.profile_avatar_picker_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Spacer(modifier = Modifier.height(AppDimens.paddingSmall))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(AppDimens.paddingSmall)
+                ) {
+                    AvatarPresetItem(
+                        preset = AvatarPreset.DEFAULT_CAT_EARS,
+                        label = stringResource(R.string.avatar_preset_default),
+                        selected = profile.avatarPreset == AvatarPreset.DEFAULT_CAT_EARS,
+                        onClick = { onAction(MainAction.SelectAvatarPreset(AvatarPreset.DEFAULT_CAT_EARS)) }
+                    )
+
+                    AvatarPresetItem(
+                        preset = AvatarPreset.JAGUAR_AGENT,
+                        label = stringResource(R.string.avatar_preset_jaguar),
+                        selected = profile.avatarPreset == AvatarPreset.JAGUAR_AGENT,
+                        onClick = { onAction(MainAction.SelectAvatarPreset(AvatarPreset.JAGUAR_AGENT)) }
+                    )
+
+                    AvatarPresetItem(
+                        preset = AvatarPreset.RACCOON_SHERLOCK,
+                        label = stringResource(R.string.avatar_preset_raccoon),
+                        selected = profile.avatarPreset == AvatarPreset.RACCOON_SHERLOCK,
+                        onClick = { onAction(MainAction.SelectAvatarPreset(AvatarPreset.RACCOON_SHERLOCK)) }
+                    )
+
+                    AvatarPresetItem(
+                        preset = AvatarPreset.DOG_DETECTIVE,
+                        label = stringResource(R.string.avatar_preset_dog),
+                        selected = profile.avatarPreset == AvatarPreset.DOG_DETECTIVE,
+                        onClick = { onAction(MainAction.SelectAvatarPreset(AvatarPreset.DOG_DETECTIVE)) }
+                    )
+
+                    AvatarPresetItem(
+                        preset = AvatarPreset.DEER_GENTLEMAN,
+                        label = stringResource(R.string.avatar_preset_deer),
+                        selected = profile.avatarPreset == AvatarPreset.DEER_GENTLEMAN,
+                        onClick = { onAction(MainAction.SelectAvatarPreset(AvatarPreset.DEER_GENTLEMAN)) }
+                    )
+                }
             }
         }
 
@@ -398,6 +445,56 @@ fun ProfileScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun AvatarPresetItem(
+    preset: AvatarPreset,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val borderColor = if (selected) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        Color.Transparent
+    }
+
+    Column(
+        modifier = Modifier
+            .clip(RoundedCornerShape(AppDimens.radiusMedium))
+            .clickable(onClick = onClick)
+            .semantics(mergeDescendants = true) { role = Role.RadioButton }
+            .padding(AppDimens.paddingSmall),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .border(
+                    width = AppDimens.radiusSmall / 2,
+                    color = borderColor,
+                    shape = CircleShape
+                )
+                .padding(AppDimens.radiusSmall / 2)
+        ) {
+            UserAvatarBadge(
+                preset = preset,
+                size = AppDimens.iconTouchTarget
+            )
+        }
+
+        Spacer(modifier = Modifier.height(AppDimens.radiusSmall))
+
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            }
+        )
     }
 }
 

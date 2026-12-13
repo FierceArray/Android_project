@@ -68,12 +68,15 @@ object LostItemsRepository : ReportsRepository {
     private val _reportedItemIds = MutableStateFlow<Set<String>>(emptySet())
     val reportedItemIds: StateFlow<Set<String>> = _reportedItemIds.asStateFlow()
 
+    private val customPhotoPathsByItemId = MutableStateFlow<Map<String, String>>(emptyMap())
+
     private val profileStatsByEmail = mutableMapOf(
         "nz.vitro@gmail.com" to UserProfileStats(
             trustRating = "4.9",
             trustPoints = 145,
             returnedCount = 5,
             lostReportsCount = 2,
+            avatarPreset = AvatarPreset.DEFAULT_CAT_EARS,
             emailVerified = true
         ),
         "a.smirnov@mephi.ru" to UserProfileStats(
@@ -81,6 +84,7 @@ object LostItemsRepository : ReportsRepository {
             trustPoints = 520,
             returnedCount = 9,
             lostReportsCount = 5,
+            avatarPreset = AvatarPreset.RACCOON_SHERLOCK,
             emailVerified = true
         ),
         "moderator@findme.ru" to UserProfileStats(
@@ -88,6 +92,7 @@ object LostItemsRepository : ReportsRepository {
             trustPoints = 950,
             returnedCount = 12,
             lostReportsCount = 0,
+            avatarPreset = AvatarPreset.JAGUAR_AGENT,
             emailVerified = true
         ),
         "fraud_suspect@mephi.ru" to UserProfileStats(
@@ -95,6 +100,7 @@ object LostItemsRepository : ReportsRepository {
             trustPoints = 10,
             returnedCount = 0,
             lostReportsCount = 1,
+            avatarPreset = AvatarPreset.DEFAULT_CAT_EARS,
             emailVerified = false
         )
     )
@@ -149,7 +155,7 @@ object LostItemsRepository : ReportsRepository {
             ownerEmail = "a.smirnov@mephi.ru",
             isMine = false,
             isVerified = true,
-            photoAttachment = PhotoAttachment.PHONE_PHOTO,
+            photoAttachment = PhotoAttachment.NONE,
             iconType = IconCategory.ELECTRONICS
         ),
         LostItem(
@@ -162,7 +168,7 @@ object LostItemsRepository : ReportsRepository {
             ownerEmail = "m.ivanova@mephi.ru",
             isMine = false,
             isVerified = false,
-            photoAttachment = PhotoAttachment.PET_PHOTO,
+            photoAttachment = PhotoAttachment.NONE,
             iconType = IconCategory.PET
         ),
         LostItem(
@@ -175,7 +181,7 @@ object LostItemsRepository : ReportsRepository {
             ownerEmail = "d.petrov@mephi.ru",
             isMine = false,
             isVerified = true,
-            photoAttachment = PhotoAttachment.DOCS_PHOTO,
+            photoAttachment = PhotoAttachment.NONE,
             iconType = IconCategory.DOCUMENT
         ),
         LostItem(
@@ -188,6 +194,7 @@ object LostItemsRepository : ReportsRepository {
             ownerEmail = "k.sokolov@mephi.ru",
             isMine = false,
             isVerified = false,
+            photoAttachment = PhotoAttachment.NONE,
             iconType = IconCategory.ELECTRONICS
         ),
         LostItem(
@@ -200,7 +207,7 @@ object LostItemsRepository : ReportsRepository {
             ownerEmail = "nz.vitro@gmail.com",
             isMine = true,
             isVerified = true,
-            photoAttachment = PhotoAttachment.KEYS_PHOTO,
+            photoAttachment = PhotoAttachment.NONE,
             iconType = IconCategory.OTHER
         ),
         LostItem(
@@ -359,6 +366,11 @@ object LostItemsRepository : ReportsRepository {
                 if (stored.userEmail.isNotBlank()) {
                     _currentUserEmail.value = stored.userEmail.lowercase()
                 }
+                if (stored.customPhotoByItemId.isNotEmpty()) {
+                    customPhotoPathsByItemId.update { current ->
+                        stored.customPhotoByItemId + current
+                    }
+                }
             }
         }
 
@@ -366,12 +378,17 @@ object LostItemsRepository : ReportsRepository {
             combine(
                 roomSource.observeAllItems(),
                 _currentUserEmail,
-                _dealStages
-            ) { entities, activeEmail, stages ->
+                _dealStages,
+                customPhotoPathsByItemId
+            ) { entities, activeEmail, stages, customPhotos ->
                 entities.map { entity ->
                     itemOwners[entity.id] = entity.ownerEmail
                     val stage = stages[entity.id] ?: DealStage.ACTIVE
-                    entity.toDomain(activeEmail).copy(dealStage = stage)
+                    val customPath = if (entity.type == ItemType.LOST) customPhotos[entity.id] else null
+                    entity.toDomain(activeEmail).copy(
+                        dealStage = stage,
+                        customPhotoPath = customPath
+                    )
                 }
             }.collect { domainItems ->
                 _allItems.value = domainItems
@@ -438,6 +455,7 @@ object LostItemsRepository : ReportsRepository {
                 trustPoints = 50,
                 returnedCount = 0,
                 lostReportsCount = 0,
+                avatarPreset = AvatarPreset.DEFAULT_CAT_EARS,
                 emailVerified = true
             )
         }
@@ -448,6 +466,14 @@ object LostItemsRepository : ReportsRepository {
         }
         val effectiveLost = maxOf(base.lostReportsCount, currentLostCount)
         return base.copy(lostReportsCount = effectiveLost)
+    }
+
+    fun setAvatarPresetForUser(email: String, preset: AvatarPreset): UserProfileStats {
+        val key = email.trim().lowercase()
+        val current = getProfileStatsForUser(key)
+        val updated = current.copy(avatarPreset = preset)
+        profileStatsByEmail[key] = updated
+        return updated
     }
 
     fun awardDealCompletionStats(email: String): UserProfileStats {
@@ -745,6 +771,11 @@ object LostItemsRepository : ReportsRepository {
             val owner = itemOwners[item.id] ?: item.ownerEmail
             val isItemVerified = verifiedIds?.contains(item.id) ?: item.isVerified
             val safeSegment = if (item.type == ItemType.FOUND) "found" else "lost"
+            val allowedPhotoName = if (item.type == ItemType.LOST) {
+                item.photoAttachment.name
+            } else {
+                PhotoAttachment.NONE.name
+            }
             LostItemDto(
                 id = item.id,
                 type = safeSegment,
@@ -758,7 +789,7 @@ object LostItemsRepository : ReportsRepository {
                 ownerEmail = owner,
                 isMine = owner.equals(_currentUserEmail.value, ignoreCase = true),
                 isVerified = isItemVerified,
-                photoAttachment = item.photoAttachment.name,
+                photoAttachment = allowedPhotoName,
                 iconCategory = item.iconType.name
             )
         }
@@ -794,15 +825,22 @@ object LostItemsRepository : ReportsRepository {
         val source = localSource
         val activeEmail = _currentUserEmail.value
         val stages = _dealStages.value
+        val customPhotos = customPhotoPathsByItemId.value
         if (source != null) {
             source.saveServerSnapshotInTransaction(entitiesToSave, messagesToSave)
             _allItems.value = entitiesToSave.map {
-                it.toDomain(activeEmail).copy(dealStage = stages[it.id] ?: DealStage.ACTIVE)
+                it.toDomain(activeEmail).copy(
+                    dealStage = stages[it.id] ?: DealStage.ACTIVE,
+                    customPhotoPath = if (it.type == ItemType.LOST) customPhotos[it.id] else null
+                )
             }
             _chatMessages.value = messagesToSave.map { it.toDomain() }
         } else {
             _allItems.value = entitiesToSave.map {
-                it.toDomain(activeEmail).copy(dealStage = stages[it.id] ?: DealStage.ACTIVE)
+                it.toDomain(activeEmail).copy(
+                    dealStage = stages[it.id] ?: DealStage.ACTIVE,
+                    customPhotoPath = if (it.type == ItemType.LOST) customPhotos[it.id] else null
+                )
             }
             _chatMessages.value = messagesToSave.map { it.toDomain() }
         }
@@ -824,6 +862,7 @@ object LostItemsRepository : ReportsRepository {
     ): LostItemPage = withContext(cpuDispatcher) {
         val activeEmail = _currentUserEmail.value
         val stages = _dealStages.value
+        val customPhotos = customPhotoPathsByItemId.value
         val sourceItems = if (_allItems.value.isNotEmpty() || localSource != null) {
             _allItems.value
         } else {
@@ -843,7 +882,13 @@ object LostItemsRepository : ReportsRepository {
                     ownerEmail = owner,
                     isMine = owner.equals(activeEmail, ignoreCase = true),
                     isVerified = verified,
-                    dealStage = stages[item.id] ?: item.dealStage
+                    dealStage = stages[item.id] ?: item.dealStage,
+                    photoAttachment = if (item.type == ItemType.LOST) item.photoAttachment else PhotoAttachment.NONE,
+                    customPhotoPath = if (item.type == ItemType.LOST) {
+                        customPhotos[item.id] ?: item.customPhotoPath
+                    } else {
+                        null
+                    }
                 )
             }
 
@@ -929,13 +974,20 @@ object LostItemsRepository : ReportsRepository {
         }
         val activeEmail = _currentUserEmail.value
         val stages = _dealStages.value
+        val customPhotos = customPhotoPathsByItemId.value
         return found?.let {
             val owner = itemOwners[it.id] ?: it.ownerEmail
             it.copy(
                 ownerEmail = owner,
                 isMine = owner.equals(activeEmail, ignoreCase = true),
                 isVerified = it.isVerified || verifiedReportIds.contains(it.id),
-                dealStage = stages[it.id] ?: it.dealStage
+                dealStage = stages[it.id] ?: it.dealStage,
+                photoAttachment = if (it.type == ItemType.LOST) it.photoAttachment else PhotoAttachment.NONE,
+                customPhotoPath = if (it.type == ItemType.LOST) {
+                    customPhotos[it.id] ?: it.customPhotoPath
+                } else {
+                    null
+                }
             )
         }
     }
@@ -951,13 +1003,20 @@ object LostItemsRepository : ReportsRepository {
             ?: initialServerItems.find { it.id == itemId }
         val activeEmail = _currentUserEmail.value
         val stages = _dealStages.value
+        val customPhotos = customPhotoPathsByItemId.value
         return found?.let {
             val owner = itemOwners[it.id] ?: it.ownerEmail
             it.copy(
                 ownerEmail = owner,
                 isMine = owner.equals(activeEmail, ignoreCase = true),
                 isVerified = it.isVerified || verifiedReportIds.contains(it.id),
-                dealStage = stages[it.id] ?: it.dealStage
+                dealStage = stages[it.id] ?: it.dealStage,
+                photoAttachment = if (it.type == ItemType.LOST) it.photoAttachment else PhotoAttachment.NONE,
+                customPhotoPath = if (it.type == ItemType.LOST) {
+                    customPhotos[it.id] ?: it.customPhotoPath
+                } else {
+                    null
+                }
             )
         }
     }
@@ -970,6 +1029,7 @@ object LostItemsRepository : ReportsRepository {
         location: String,
         iconType: IconCategory,
         photoAttachment: PhotoAttachment,
+        customPhotoPath: String? = null,
         changeNote: String,
         secretMarks: String = ""
     ): LostItem {
@@ -978,7 +1038,9 @@ object LostItemsRepository : ReportsRepository {
         val activeEmail = _currentUserEmail.value
         val isSyncedNow = _isOnline.value && !tokenProvider.token().isNullOrBlank()
         val status = if (isSyncedNow) SyncStatus.SYNCED else SyncStatus.PENDING
-        val cleanSecretMarks = secretMarks.trim().ifEmpty { null }
+        val cleanSecretMarks = if (type == ItemType.LOST) secretMarks.trim().ifEmpty { null } else null
+        val effectivePhoto = if (type == ItemType.LOST) photoAttachment else PhotoAttachment.NONE
+        val effectiveCustomPath = if (type == ItemType.LOST) customPhotoPath else null
 
         val savedItem = if (existing != null) {
             existing.copy(
@@ -987,7 +1049,8 @@ object LostItemsRepository : ReportsRepository {
                 description = description.trim(),
                 location = location.trim(),
                 iconType = iconType,
-                photoAttachment = photoAttachment,
+                photoAttachment = effectivePhoto,
+                customPhotoPath = effectiveCustomPath,
                 updatedAtMillis = nowMillis,
                 changeNote = changeNote.trim().ifEmpty { null },
                 secretMarks = cleanSecretMarks,
@@ -1018,9 +1081,25 @@ object LostItemsRepository : ReportsRepository {
                 isMine = true,
                 isVerified = true,
                 syncStatus = status,
-                photoAttachment = photoAttachment,
+                photoAttachment = effectivePhoto,
+                customPhotoPath = effectiveCustomPath,
                 iconType = iconType
             )
+        }
+
+        customPhotoPathsByItemId.update { current ->
+            if (!effectiveCustomPath.isNullOrBlank()) {
+                current + (savedItem.id to effectiveCustomPath)
+            } else {
+                current - savedItem.id
+            }
+        }
+
+        val prefs = preferencesManager
+        if (prefs != null) {
+            repositoryScope.launch {
+                prefs.setItemCustomPhotoPath(savedItem.id, effectiveCustomPath)
+            }
         }
 
         _allItems.update { currentList ->
@@ -1054,6 +1133,13 @@ object LostItemsRepository : ReportsRepository {
     fun deleteOwnItem(itemId: String): Boolean {
         val item = getItemById(itemId) ?: return false
         if (!item.isMine) return false
+        customPhotoPathsByItemId.update { it - itemId }
+        val prefs = preferencesManager
+        if (prefs != null) {
+            repositoryScope.launch {
+                prefs.setItemCustomPhotoPath(itemId, null)
+            }
+        }
         _allItems.update { list -> list.filterNot { it.id == itemId } }
         remoteServerItems.update { list -> list.filterNot { it.id == itemId } }
         val source = localSource

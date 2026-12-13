@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Pets
@@ -208,7 +209,11 @@ fun ItemDetailScreen(
                     }
                 }
 
-                if (item.photoAttachment != PhotoAttachment.NONE) {
+                val customPath = item.customPhotoPath
+                if (item.type == ItemType.LOST && !customPath.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(AppDimens.paddingMedium))
+                    LostItemAttachedPhotoView(filePath = customPath)
+                } else if (item.photoAttachment != PhotoAttachment.NONE) {
                     Spacer(modifier = Modifier.height(AppDimens.paddingMedium))
                     PhotoAttachmentBanner(photoAttachment = item.photoAttachment)
                 }
@@ -318,6 +323,7 @@ private fun PhotoAttachmentBanner(photoAttachment: PhotoAttachment) {
         PhotoAttachment.PET_PHOTO -> Icons.Default.Pets to R.string.photo_pet
         PhotoAttachment.DOCS_PHOTO -> Icons.Default.Description to R.string.photo_docs
         PhotoAttachment.KEYS_PHOTO -> Icons.Default.Key to R.string.photo_keys
+        PhotoAttachment.CUSTOM_URI -> Icons.Default.Image to R.string.photo_attached_custom_label
         PhotoAttachment.NONE -> return
     }
 

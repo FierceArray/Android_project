@@ -16,6 +16,7 @@ import dagger.hilt.android.AndroidEntryPoint
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val TAG = "ActivityLifecycle"
+    private val safeIdRegex = Regex("[A-Za-z0-9_-]{1,64}")
 
     private var deepLinkTypeState by mutableStateOf<String?>(null)
     private var deepLinkItemIdState by mutableStateOf<String?>(null)
@@ -49,12 +50,17 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun extractDeepLink(incomingIntent: Intent?) {
-        val intentData = incomingIntent?.data
-        if (incomingIntent?.action == Intent.ACTION_VIEW && intentData != null) {
-            deepLinkTypeState = intentData.pathSegments.getOrNull(0)
-            deepLinkItemIdState = intentData.pathSegments.getOrNull(1)
-            deepLinkEventId++
-        }
+        if (incomingIntent?.action != Intent.ACTION_VIEW) return
+        val uri = incomingIntent.data ?: return
+        if (uri.scheme != "findme" || uri.host != "app") return
+        val parts = uri.pathSegments
+        if (parts.size != 2) return
+        val typeSegment = parts[0].takeIf { it == "lost" || it == "found" } ?: return
+        val itemId = parts[1].takeIf { it.matches(safeIdRegex) } ?: return
+
+        deepLinkTypeState = typeSegment
+        deepLinkItemIdState = itemId
+        deepLinkEventId++
     }
 
     private fun shareItem(item: LostItem) {

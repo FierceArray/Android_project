@@ -35,6 +35,8 @@ data class StoredAppPreferences(
     val userFullName: String = "Анастасия Зотова",
     val userNickname: String = "nz_vitro",
     val userEmail: String = "nz.vitro@gmail.com",
+    val avatarByEmail: Map<String, AvatarPreset> = emptyMap(),
+    val customPhotoByItemId: Map<String, String> = emptyMap(),
     val lastSyncMillis: Long = 0L
 ) {
     fun isCacheStale(nowMillis: Long, maxAgeMillis: Long = CACHE_MAX_AGE_MILLIS): Boolean {
@@ -65,6 +67,12 @@ class UserPreferencesManager @Inject constructor(
     private val userEmailKey = stringPreferencesKey("user_email")
     private val lastSyncKey = longPreferencesKey("last_sync_timestamp_millis")
 
+    private fun avatarKeyForEmail(email: String) =
+        stringPreferencesKey("user_avatar_preset_${email.trim().lowercase()}")
+
+    private fun customPhotoKeyForItem(itemId: String) =
+        stringPreferencesKey("item_custom_photo_$itemId")
+
     val preferencesFlow: Flow<StoredAppPreferences> = dataStore.data.map { prefs ->
         val font = prefs[fontKey]?.let {
             runCatching { AppFont.valueOf(it) }.getOrNull()
@@ -78,6 +86,20 @@ class UserPreferencesManager @Inject constructor(
             runCatching { SortOrder.valueOf(it) }.getOrNull()
         } ?: SortOrder.NEWEST_FIRST
 
+        val savedAvatars = mutableMapOf<String, AvatarPreset>()
+        val savedItemPhotos = mutableMapOf<String, String>()
+        for ((key, value) in prefs.asMap()) {
+            if (key.name.startsWith("user_avatar_preset_") && value is String) {
+                val emailKey = key.name.removePrefix("user_avatar_preset_")
+                runCatching { AvatarPreset.valueOf(value) }.getOrNull()?.let { preset ->
+                    savedAvatars[emailKey] = preset
+                }
+            } else if (key.name.startsWith("item_custom_photo_") && value is String && value.isNotBlank()) {
+                val itemIdKey = key.name.removePrefix("item_custom_photo_")
+                savedItemPhotos[itemIdKey] = value
+            }
+        }
+
         StoredAppPreferences(
             appFont = font,
             themeMode = theme,
@@ -89,8 +111,27 @@ class UserPreferencesManager @Inject constructor(
             userFullName = prefs[userNameKey] ?: "Анастасия Зотова",
             userNickname = prefs[userNickKey] ?: "nz_vitro",
             userEmail = prefs[userEmailKey] ?: "nz.vitro@gmail.com",
+            avatarByEmail = savedAvatars,
+            customPhotoByItemId = savedItemPhotos,
             lastSyncMillis = prefs[lastSyncKey] ?: 0L
         )
+    }
+
+    suspend fun setUserAvatarPreset(email: String, preset: AvatarPreset) {
+        dataStore.edit { prefs ->
+            prefs[avatarKeyForEmail(email)] = preset.name
+        }
+    }
+
+    suspend fun setItemCustomPhotoPath(itemId: String, filePath: String?) {
+        val key = customPhotoKeyForItem(itemId)
+        dataStore.edit { prefs ->
+            if (filePath.isNullOrBlank()) {
+                prefs.remove(key)
+            } else {
+                prefs[key] = filePath
+            }
+        }
     }
 
     suspend fun setAppFont(font: AppFont) {

@@ -135,7 +135,7 @@
     <string name="edit_field_location">Location (metro / street)</string>
     <string name="edit_field_description">Detailed description &amp; signs</string>
     <string name="edit_field_change_note">What changed? (edit note)</string>
-    <string name="edit_photo_section">Attach photo (optional)</string>
+    <string name="edit_photo_section">Attach photo of lost item (optional)</string>
     <string name="photo_none">No photo</string>
     <string name="photo_phone">Smartphone</string>
     <string name="photo_pet">Pet photo</string>
@@ -249,4 +249,22 @@
     <string name="toast_complaint_submitted">Report sent to moderators for review</string>
     <string name="toast_complaint_banned">Report limit reached: user account has been restricted</string>
     <string name="toast_moderator_unbanned">Moderator removed restriction from the account</string>
+
+    <string name="photo_picker_action_gallery">From gallery</string>
+    <string name="photo_picker_action_camera">Take photo</string>
+    <string name="photo_attached_custom_label">Custom photo attached</string>
+    <string name="photo_import_error_hint">Could not load this image (check format and size up to 5 MB).</string>
+    <string name="found_photo_disabled_blind_search">For found items, attaching photos is disabled by Blind Search to protect the real owner from fraud. Describe only the general category and area.</string>
+    <string name="camera_rationale_title">Camera access needed</string>
+    <string name="camera_rationale_message">Allow camera access to take a photo of your lost item or its receipt. You can also pick an existing image from the gallery without camera permission.</string>
+    <string name="camera_denied_fallback_hint">Camera access is disabled. You can still choose a photo from the gallery or open app settings to grant camera access.</string>
+    <string name="action_continue">Continue</string>
+    <string name="action_open_app_settings">Open app settings</string>
+
+    <string name="profile_avatar_picker_title">Choose detective avatar:</string>
+    <string name="avatar_preset_default">Cat Silhouette</string>
+    <string name="avatar_preset_jaguar">Agent Jaguar</string>
+    <string name="avatar_preset_raccoon">Sherlock Raccoon</string>
+    <string name="avatar_preset_dog">Noir Hound</string>
+    <string name="avatar_preset_deer">Lord Deer</string>
 </resources>

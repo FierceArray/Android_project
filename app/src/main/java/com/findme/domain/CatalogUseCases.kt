@@ -1,5 +1,6 @@
 package com.findme.domain
 
+import com.findme.AvatarPreset
 import com.findme.ChatMessage
 import com.findme.DealStage
 import com.findme.IconCategory
@@ -22,6 +23,7 @@ data class UserProfileStats(
     val trustPoints: Int,
     val returnedCount: Int,
     val lostReportsCount: Int,
+    val avatarPreset: AvatarPreset = AvatarPreset.DEFAULT_CAT_EARS,
     val emailVerified: Boolean = true
 )
 
@@ -79,6 +81,7 @@ interface CatalogRepository : ReportsRepository, BlindMatchCatalogReader {
         location: String,
         iconType: IconCategory,
         photoAttachment: PhotoAttachment,
+        customPhotoPath: String? = null,
         changeNote: String,
         secretMarks: String = ""
     ): LostItem
@@ -99,6 +102,7 @@ interface CatalogRepository : ReportsRepository, BlindMatchCatalogReader {
     fun isAccountBanned(email: String): Boolean
     fun setAccountBanned(email: String, banned: Boolean)
     fun getProfileStatsForUser(email: String): UserProfileStats
+    fun setAvatarPresetForUser(email: String, preset: AvatarPreset): UserProfileStats
     fun awardDealCompletionStats(email: String): UserProfileStats
     fun verifyAccountPassword(email: String, plainPassword: String): Boolean
     fun resetAccountPasswordByEmail(email: String, newPlainPassword: String)
@@ -156,12 +160,16 @@ class SaveReportUseCase @Inject constructor(
         location: String,
         iconType: IconCategory,
         photoAttachment: PhotoAttachment,
+        customPhotoPath: String? = null,
         changeNote: String,
         secretMarks: String
     ): LostItem {
         require(categoryTitle.isNotBlank())
         require(location.isNotBlank())
         require(description.isNotBlank())
+
+        val safePhoto = if (type == ItemType.LOST) photoAttachment else PhotoAttachment.NONE
+        val safeCustomPath = if (type == ItemType.LOST) customPhotoPath else null
 
         return repository.saveItem(
             existingId = existingId,
@@ -170,9 +178,10 @@ class SaveReportUseCase @Inject constructor(
             description = description.trim(),
             location = location.trim(),
             iconType = iconType,
-            photoAttachment = photoAttachment,
+            photoAttachment = safePhoto,
+            customPhotoPath = safeCustomPath,
             changeNote = changeNote.trim(),
-            secretMarks = secretMarks.trim()
+            secretMarks = if (type == ItemType.LOST) secretMarks.trim() else ""
         )
     }
 }

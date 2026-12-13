@@ -135,7 +135,7 @@
     <string name="edit_field_location">Район или место (метро / улица)</string>
     <string name="edit_field_description">Подробное описание и приметы</string>
     <string name="edit_field_change_note">Подпись к изменению (что изменилось?)</string>
-    <string name="edit_photo_section">Прикрепить фото (по желанию)</string>
+    <string name="edit_photo_section">Прикрепить фотографию потерянной вещи (по желанию)</string>
     <string name="photo_none">Без фото</string>
     <string name="photo_phone">Смартфон</string>
     <string name="photo_pet">Фото питомца</string>
@@ -249,4 +249,22 @@
     <string name="toast_complaint_submitted">Жалоба отправлена модераторам на проверку</string>
     <string name="toast_complaint_banned">Достигнут лимит жалоб: аккаунт нарушителя заблокирован</string>
     <string name="toast_moderator_unbanned">Модератор снял ограничение с аккаунта</string>
+
+    <string name="photo_picker_action_gallery">Из галереи</string>
+    <string name="photo_picker_action_camera">Сделать снимок</string>
+    <string name="photo_attached_custom_label">Прикреплена своя фотография</string>
+    <string name="photo_import_error_hint">Не удалось загрузить изображение (проверьте формат и размер до 5 МБ).</string>
+    <string name="found_photo_disabled_blind_search">Для анкет находок прикрепление фото отключено системой Слепого поиска, чтобы защитить владельца от мошенников. Укажите только общую категорию и район.</string>
+    <string name="camera_rationale_title">Доступ к камере</string>
+    <string name="camera_rationale_message">Разрешите доступ к камере, чтобы сфотографировать потерянную вещь или чек. Вы также можете выбрать готовый снимок из галереи без разрешения на камеру.</string>
+    <string name="camera_denied_fallback_hint">Доступ к камере отключён. Вы всё равно можете выбрать фото из галереи или открыть настройки приложения, чтобы разрешить камеру.</string>
+    <string name="action_continue">Продолжить</string>
+    <string name="action_open_app_settings">Открыть настройки приложения</string>
+
+    <string name="profile_avatar_picker_title">Выберите аватарку детектива:</string>
+    <string name="avatar_preset_default">Силуэт с ушками</string>
+    <string name="avatar_preset_jaguar">Агент Ягуар</string>
+    <string name="avatar_preset_raccoon">Сыщик Енот</string>
+    <string name="avatar_preset_dog">Детектив Пёс</string>
+    <string name="avatar_preset_deer">Лорд Олень</string>
 </resources>
