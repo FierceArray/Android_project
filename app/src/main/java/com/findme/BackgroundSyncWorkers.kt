@@ -33,12 +33,14 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 const val OPERATIONS_CHANNEL_ID = "findme_background_operations"
@@ -453,11 +455,40 @@ class DigitalTraceExportWorker(
             if (runAttemptCount < 2) {
                 Result.retry()
             } else {
+                markFailedInDb(dao, applicationContext.getString(R.string.worker_status_failed_network), matchedCount)
                 Result.failure()
             }
+        } catch (_: Exception) {
+            tempFile?.delete()
+            currentCoroutineContext().ensureActive()
+            markFailedInDb(dao, applicationContext.getString(R.string.worker_status_failed_data), matchedCount)
+            Result.failure()
         }
     }
+
+    private suspend fun markFailedInDb(dao: LostItemDao, reason: String, matchedCount: Int) {
+        showResultNotificationIfAllowed(
+            context = applicationContext,
+            title = applicationContext.getString(R.string.worker_sync_title),
+            message = reason
+        )
+        dao.upsertBackgroundTask(
+            BackgroundTaskEntity(
+                taskKey = BACKGROUND_TASK_DB_KEY,
+                status = "FAILED",
+                progressPercent = 0,
+                matchedPairsCount = matchedCount,
+                summaryText = reason,
+                updatedAtMillis = System.currentTimeMillis()
+            )
+        )
+    }
 }
+
+data class ChainExecutionState(
+    val isRunning: Boolean,
+    val activePercent: Int?
+)
 
 object BackgroundSyncScheduler {
 
@@ -523,8 +554,22 @@ object BackgroundSyncScheduler {
     }
 
     fun cancelBlindSearchChain(context: Context) {
-        WorkManager.getInstance(context.applicationContext)
-            .cancelUniqueWork(UNIQUE_SYNC_WORK_NAME)
+        val appCtx = context.applicationContext
+        WorkManager.getInstance(appCtx).cancelUniqueWork(UNIQUE_SYNC_WORK_NAME)
+        NotificationManagerCompat.from(appCtx).cancel(NOTIFICATION_PROGRESS_ID)
+        CoroutineScope(Dispatchers.IO).launch {
+            val dao = FindMeDatabase.getInstance(appCtx).lostItemDao()
+            dao.upsertBackgroundTask(
+                BackgroundTaskEntity(
+                    taskKey = BACKGROUND_TASK_DB_KEY,
+                    status = "CANCELLED",
+                    progressPercent = 0,
+                    matchedPairsCount = 0,
+                    summaryText = appCtx.getString(R.string.worker_status_cancelled),
+                    updatedAtMillis = System.currentTimeMillis()
+                )
+            )
+        }
     }
 
     fun observeChainWorkInfos(context: Context): Flow<List<WorkInfo>> {
@@ -532,15 +577,22 @@ object BackgroundSyncScheduler {
             .getWorkInfosForUniqueWorkFlow(UNIQUE_SYNC_WORK_NAME)
     }
 
-    fun observeActiveProgressPercent(context: Context): Flow<Int?> {
+    fun observeChainExecutionState(context: Context): Flow<ChainExecutionState> {
         return observeChainWorkInfos(context).map { list ->
-            val running = list.firstOrNull { it.state == WorkInfo.State.RUNNING }
-            val enqueued = list.firstOrNull { it.state == WorkInfo.State.ENQUEUED }
-            when {
-                running != null -> running.progress.getInt(KEY_PROGRESS_PERCENT, 15)
-                enqueued != null -> 5
+            val isActivelyExecuting = list.any { work ->
+                work.state == WorkInfo.State.RUNNING || work.state == WorkInfo.State.ENQUEUED || work.state == WorkInfo.State.BLOCKED
+            }
+            val runningWork = list.firstOrNull { it.state == WorkInfo.State.RUNNING }
+            val enqueuedWork = list.firstOrNull { it.state == WorkInfo.State.ENQUEUED }
+            val percent = when {
+                runningWork != null -> runningWork.progress.getInt(KEY_PROGRESS_PERCENT, 15)
+                enqueuedWork != null -> 5
                 else -> null
             }
+            ChainExecutionState(
+                isRunning = isActivelyExecuting,
+                activePercent = percent
+            )
         }
     }
 }

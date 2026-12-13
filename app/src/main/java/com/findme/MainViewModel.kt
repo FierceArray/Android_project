@@ -3,8 +3,18 @@ package com.findme
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.findme.domain.BackgroundTaskStatus
+import com.findme.domain.CatalogRepository
+import com.findme.domain.ChatThreadSummary
+import com.findme.domain.ConfirmDealCompletionUseCase
+import com.findme.domain.DealTransitionOutcome
+import com.findme.domain.SearchCatalogUseCase
+import com.findme.domain.SubmitUserComplaintUseCase
+import com.findme.domain.VerifyPasswordUseCase
 import com.findme.ui.theme.AppFont
 import com.findme.ui.theme.ThemeMode
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
@@ -14,6 +24,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -21,6 +32,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -52,6 +64,11 @@ sealed interface UserMessage {
     data object ProfileSaved : UserMessage
     data object SyncFailedUsingCache : UserMessage
     data object CacheCleared : UserMessage
+    data object DealProposedWaitingPeer : UserMessage
+    data object DealCompletedAndArchived : UserMessage
+    data object ComplaintSubmitted : UserMessage
+    data object ComplaintTriggeredBan : UserMessage
+    data object AccountUnbannedByModerator : UserMessage
 }
 
 data class ProfileUiState(
@@ -138,14 +155,24 @@ sealed interface MainAction {
     data object RetryLoad : MainAction
     data class ContactUserClicked(val itemId: String) : MainAction
     data class DeleteItem(val itemId: String) : MainAction
+    data class ProposeOrConfirmDeal(val itemId: String) : MainAction
+    data class SubmitComplaint(val itemId: String) : MainAction
+    data class ModeratorSetBan(val targetEmail: String, val banned: Boolean) : MainAction
     data object NotifyReportSaved : MainAction
     data object NotificationsClicked : MainAction
     data object UserMessageShown : MainAction
 }
 
 @OptIn(FlowPreview::class)
-class MainViewModel(
-    private val savedStateHandle: SavedStateHandle
+@HiltViewModel
+class MainViewModel @Inject constructor(
+    private val savedStateHandle: SavedStateHandle,
+    private val repository: CatalogRepository,
+    private val searchCatalogUseCase: SearchCatalogUseCase,
+    private val confirmDealCompletionUseCase: ConfirmDealCompletionUseCase,
+    private val submitUserComplaintUseCase: SubmitUserComplaintUseCase,
+    private val verifyPasswordUseCase: VerifyPasswordUseCase,
+    private val preferencesManager: UserPreferencesManager? = null
 ) : ViewModel() {
 
     private val timeSource: TimeSource = TimeSource.Monotonic
@@ -173,6 +200,25 @@ class MainViewModel(
         private const val KEY_AUTO_DELETE = "saved_auto_delete"
     }
 
+    val catalogItems: StateFlow<List<LostItem>> = repository.allItems
+    val chatMessages: StateFlow<List<ChatMessage>> = repository.chatMessages
+    val dealStages: StateFlow<Map<String, DealStage>> = repository.dealStages
+    val bannedEmails: StateFlow<Set<String>> = repository.bannedEmails
+
+    val chatThreads: StateFlow<List<ChatThreadSummary>> = repository.observeChatThreads()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList()
+        )
+
+    val backgroundTaskStatus: StateFlow<BackgroundTaskStatus?> = repository.observeBackgroundTaskStatus()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = null
+        )
+
     val query: StateFlow<String> = savedStateHandle.getStateFlow(KEY_QUERY, "")
     private val roleFlow: StateFlow<String?> = savedStateHandle.getStateFlow(KEY_ROLE, null)
     private val categoryFlow: StateFlow<String?> = savedStateHandle.getStateFlow(KEY_CATEGORY, null)
@@ -198,15 +244,46 @@ class MainViewModel(
         startCacheStalenessWatcher()
     }
 
+    fun getItemByLink(typeSegment: String?, itemId: String?): LostItem? =
+        repository.getItemByLink(typeSegment, itemId)
+
+    fun getItemById(itemId: String?): LostItem? =
+        repository.getItemById(itemId)
+
+    fun setOnlineStatus(online: Boolean) {
+        repository.setOnlineStatus(online)
+    }
+
+    fun sendChatMessage(itemId: String, senderName: String, text: String) {
+        repository.sendChatMessage(itemId, senderName, text)
+    }
+
+    fun sendSupportAppealMessage(bannedEmail: String, senderName: String, text: String) {
+        repository.sendSupportAppealMessage(bannedEmail, senderName, text)
+    }
+
+    fun retryChatMessage(messageId: String) {
+        repository.retryChatMessage(messageId)
+    }
+
+    fun verifyLoginPassword(email: String, password: String): Boolean =
+        verifyPasswordUseCase.verifyLogin(email, password)
+
+    fun resetPasswordByEmail(email: String, newPassword: String): Boolean =
+        verifyPasswordUseCase.resetPasswordWithEmailConfirmation(email, newPassword)
+
+    fun isAccountBanned(email: String): Boolean =
+        repository.isAccountBanned(email)
+
     private fun startCacheStalenessWatcher() {
         if (stalenessWatcherJob?.isActive == true) return
         stalenessWatcherJob = viewModelScope.launch {
             while (isActive) {
                 delay(15.seconds)
-                val lastSync = LostItemsRepository.lastSyncMillis.value
+                val lastSync = repository.lastSyncMillis.value
                 val isStaleNow = lastSync > 0L &&
                         (System.currentTimeMillis() - lastSync) > StoredAppPreferences.CACHE_MAX_AGE_MILLIS
-                val isOfflineNow = !LostItemsRepository.isOnline.value
+                val isOfflineNow = !repository.isOnline.value
                 _uiState.update { current ->
                     val content = current.feedState as? FeedState.Content ?: return@update current
                     if (content.isCacheStale != (isStaleNow || isOfflineNow) ||
@@ -229,7 +306,7 @@ class MainViewModel(
     private fun startObservingDataStorePreferences() {
         if (prefsJob?.isActive == true) return
         prefsJob = viewModelScope.launch {
-            LostItemsRepository.observePreferences()?.collect { stored ->
+            repository.observePreferences().collect { stored ->
                 savedStateHandle[KEY_FONT] = stored.appFont.name
                 savedStateHandle[KEY_THEME] = stored.themeMode.name
                 savedStateHandle[KEY_SORT] = stored.sortOrder.name
@@ -237,6 +314,8 @@ class MainViewModel(
                 savedStateHandle[KEY_MSG_NOTIF] = stored.messageNotificationsEnabled
                 savedStateHandle[KEY_HIDE_SEEN] = stored.hideLastSeen
                 savedStateHandle[KEY_AUTO_DELETE] = stored.autoDeleteMessages
+
+                val stats = repository.getProfileStatsForUser(stored.userEmail)
 
                 _uiState.update { current ->
                     val updatedProfile = if (!current.profile.isEditing) {
@@ -246,7 +325,11 @@ class MainViewModel(
                             email = stored.userEmail,
                             draftName = stored.userFullName,
                             draftNickname = stored.userNickname,
-                            draftEmail = stored.userEmail
+                            draftEmail = stored.userEmail,
+                            trustRating = stats.trustRating,
+                            trustPoints = stats.trustPoints,
+                            returnedCount = stats.returnedCount,
+                            lostReportsCount = stats.lostReportsCount
                         )
                     } else {
                         current.profile
@@ -287,6 +370,7 @@ class MainViewModel(
         val savedName = savedStateHandle.get<String>(KEY_USER_NAME) ?: "Анастасия Зотова"
         val savedNick = savedStateHandle.get<String>(KEY_USER_NICK) ?: "nz_vitro"
         val savedEmail = savedStateHandle.get<String>(KEY_USER_EMAIL) ?: "nz.vitro@gmail.com"
+        val stats = repository.getProfileStatsForUser(savedEmail)
 
         val profile = ProfileUiState(
             fullName = savedName,
@@ -295,7 +379,11 @@ class MainViewModel(
             isEditing = savedStateHandle.get<Boolean>(KEY_PROFILE_EDITING) ?: false,
             draftName = savedStateHandle.get<String>(KEY_DRAFT_NAME) ?: savedName,
             draftNickname = savedStateHandle.get<String>(KEY_DRAFT_NICK) ?: savedNick,
-            draftEmail = savedStateHandle.get<String>(KEY_DRAFT_EMAIL) ?: savedEmail
+            draftEmail = savedStateHandle.get<String>(KEY_DRAFT_EMAIL) ?: savedEmail,
+            trustRating = stats.trustRating,
+            trustPoints = stats.trustPoints,
+            returnedCount = stats.returnedCount,
+            lostReportsCount = stats.lostReportsCount
         )
 
         val font = savedStateHandle.get<String>(KEY_FONT)?.let {
@@ -325,7 +413,7 @@ class MainViewModel(
             selectedCategory = category,
             isMyReportsTab = isMyReportsTab,
             sortOrder = sortOrder,
-            lastSyncMillis = LostItemsRepository.lastSyncMillis.value,
+            lastSyncMillis = repository.lastSyncMillis.value,
             feedState = FeedState.Loading
         )
     }
@@ -357,11 +445,12 @@ class MainViewModel(
 
         val dataTriggerFlow = combine(
             retry,
-            LostItemsRepository.allItems,
-            LostItemsRepository.currentUserEmail,
-            LostItemsRepository.isOnline
-        ) { retryCount, items, email, online ->
-            "$retryCount|${items.size}|${items.hashCode()}|$email|$online"
+            repository.allItems,
+            repository.currentUserEmail,
+            repository.isOnline,
+            repository.dealStages
+        ) { retryCount, items, email, online, stages ->
+            "$retryCount|${items.size}|${items.hashCode()}|$email|$online|${stages.hashCode()}"
         }
 
         searchJob = viewModelScope.launch {
@@ -392,10 +481,10 @@ class MainViewModel(
         }
 
         try {
-            when (val result = LostItemsRepository.searchOfflineFirst(params, cursor = null, forceRefresh = forceSync)) {
+            when (val result = searchCatalogUseCase(params, cursor = null, forceRefresh = forceSync)) {
                 is LoadResult.Success -> {
                     val page = result.value
-                    val syncMillis = LostItemsRepository.lastSyncMillis.value
+                    val syncMillis = repository.lastSyncMillis.value
                     val nextFeedState = when {
                         page.items.isNotEmpty() -> FeedState.Content(
                             items = page.items,
@@ -462,7 +551,7 @@ class MainViewModel(
     }
 
     private suspend fun appendPage(params: SearchRequest, cursor: String) {
-        when (val result = LostItemsRepository.searchOfflineFirst(params, cursor = cursor, forceRefresh = false)) {
+        when (val result = searchCatalogUseCase(params, cursor = cursor, forceRefresh = false)) {
             is LoadResult.Success -> {
                 _uiState.update { state ->
                     val current = state.feedState as? FeedState.Content ?: return@update state
@@ -607,12 +696,10 @@ class MainViewModel(
                 savedStateHandle[KEY_USER_NICK] = newNick
                 savedStateHandle[KEY_USER_EMAIL] = newEmail
                 savedStateHandle[KEY_PROFILE_EDITING] = false
-                LostItemsRepository.setAuthenticatedUser(
-                    newEmail,
-                    LostItemsRepository.tokenProvider.token() ?: "token_$newNick"
-                )
+                repository.setAuthenticatedUser(newEmail, "token_$newNick")
+                val stats = repository.getProfileStatsForUser(newEmail)
                 viewModelScope.launch {
-                    LostItemsRepository.getPreferencesManager()?.saveUserProfile(newName, newNick, newEmail)
+                    preferencesManager?.saveUserProfile(newName, newNick, newEmail)
                 }
                 _uiState.update { current ->
                     current.copy(
@@ -623,7 +710,11 @@ class MainViewModel(
                             isEditing = false,
                             draftName = newName,
                             draftNickname = newNick,
-                            draftEmail = newEmail
+                            draftEmail = newEmail,
+                            trustRating = stats.trustRating,
+                            trustPoints = stats.trustPoints,
+                            returnedCount = stats.returnedCount,
+                            lostReportsCount = stats.lostReportsCount
                         ),
                         userMessage = UserMessage.ProfileSaved
                     )
@@ -653,9 +744,10 @@ class MainViewModel(
                 savedStateHandle[KEY_USER_NICK] = cleanNick
                 savedStateHandle[KEY_USER_EMAIL] = action.email
                 savedStateHandle[KEY_PROFILE_EDITING] = false
-                LostItemsRepository.setAuthenticatedUser(action.email, action.token)
+                repository.setAuthenticatedUser(action.email, action.token)
+                val stats = repository.getProfileStatsForUser(action.email)
                 viewModelScope.launch {
-                    LostItemsRepository.getPreferencesManager()?.saveUserProfile(
+                    preferencesManager?.saveUserProfile(
                         action.fullName,
                         cleanNick,
                         action.email
@@ -670,7 +762,11 @@ class MainViewModel(
                             isEditing = false,
                             draftName = action.fullName,
                             draftNickname = cleanNick,
-                            draftEmail = action.email
+                            draftEmail = action.email,
+                            trustRating = stats.trustRating,
+                            trustPoints = stats.trustPoints,
+                            returnedCount = stats.returnedCount,
+                            lostReportsCount = stats.lostReportsCount
                         ),
                         userMessage = UserMessage.ProfileSaved
                     )
@@ -679,14 +775,14 @@ class MainViewModel(
                 retry.update { it + 1 }
             }
             MainAction.Logout -> {
-                LostItemsRepository.tokenProvider.update(null)
+                repository.clearAuthToken()
                 forceNetworkRefreshNext = true
                 retry.update { it + 1 }
             }
             is MainAction.ChangeFont -> {
                 savedStateHandle[KEY_FONT] = action.font.name
                 viewModelScope.launch {
-                    LostItemsRepository.getPreferencesManager()?.setAppFont(action.font)
+                    preferencesManager?.setAppFont(action.font)
                 }
                 _uiState.update { current ->
                     current.copy(settings = current.settings.copy(appFont = action.font))
@@ -695,7 +791,7 @@ class MainViewModel(
             is MainAction.ChangeTheme -> {
                 savedStateHandle[KEY_THEME] = action.themeMode.name
                 viewModelScope.launch {
-                    LostItemsRepository.getPreferencesManager()?.setThemeMode(action.themeMode)
+                    preferencesManager?.setThemeMode(action.themeMode)
                 }
                 _uiState.update { current ->
                     current.copy(settings = current.settings.copy(themeMode = action.themeMode))
@@ -704,7 +800,7 @@ class MainViewModel(
             is MainAction.ToggleNotifications -> {
                 savedStateHandle[KEY_NOTIF] = action.enabled
                 viewModelScope.launch {
-                    LostItemsRepository.getPreferencesManager()?.setNotificationsEnabled(action.enabled)
+                    preferencesManager?.setNotificationsEnabled(action.enabled)
                 }
                 _uiState.update { current ->
                     current.copy(settings = current.settings.copy(notificationsEnabled = action.enabled))
@@ -713,7 +809,7 @@ class MainViewModel(
             is MainAction.ToggleMessageNotifications -> {
                 savedStateHandle[KEY_MSG_NOTIF] = action.enabled
                 viewModelScope.launch {
-                    LostItemsRepository.getPreferencesManager()?.setMessageNotificationsEnabled(action.enabled)
+                    preferencesManager?.setMessageNotificationsEnabled(action.enabled)
                 }
                 _uiState.update { current ->
                     current.copy(settings = current.settings.copy(messageNotificationsEnabled = action.enabled))
@@ -722,7 +818,7 @@ class MainViewModel(
             is MainAction.ToggleHideLastSeen -> {
                 savedStateHandle[KEY_HIDE_SEEN] = action.hide
                 viewModelScope.launch {
-                    LostItemsRepository.getPreferencesManager()?.setHideLastSeen(action.hide)
+                    preferencesManager?.setHideLastSeen(action.hide)
                 }
                 _uiState.update { current ->
                     current.copy(settings = current.settings.copy(hideLastSeen = action.hide))
@@ -731,7 +827,7 @@ class MainViewModel(
             is MainAction.ToggleAutoDeleteMessages -> {
                 savedStateHandle[KEY_AUTO_DELETE] = action.enabled
                 viewModelScope.launch {
-                    LostItemsRepository.getPreferencesManager()?.setAutoDeleteMessages(action.enabled)
+                    preferencesManager?.setAutoDeleteMessages(action.enabled)
                 }
                 _uiState.update { current ->
                     current.copy(settings = current.settings.copy(autoDeleteMessages = action.enabled))
@@ -739,7 +835,7 @@ class MainViewModel(
             }
             MainAction.ClearLocalCache -> {
                 viewModelScope.launch {
-                    LostItemsRepository.clearLocalCache()
+                    repository.clearLocalCache()
                     _uiState.update {
                         it.copy(
                             lastSyncMillis = 0L,
@@ -767,7 +863,7 @@ class MainViewModel(
             is MainAction.ChangeSortOrder -> {
                 savedStateHandle[KEY_SORT] = action.sortOrder.name
                 viewModelScope.launch {
-                    LostItemsRepository.getPreferencesManager()?.setSortOrder(action.sortOrder)
+                    preferencesManager?.setSortOrder(action.sortOrder)
                 }
                 _uiState.update { it.copy(sortOrder = action.sortOrder) }
             }
@@ -793,9 +889,7 @@ class MainViewModel(
             MainAction.RetryLoad -> {
                 if (_uiState.value.feedState is FeedState.Loading) return
                 if (retryNotBefore?.hasNotPassedNow() == true) return
-                if (LostItemsRepository.tokenProvider.token().isNullOrBlank()) {
-                    LostItemsRepository.tokenProvider.update("token_${_uiState.value.profile.nickname}")
-                }
+                repository.ensureAuthToken(_uiState.value.profile.nickname)
                 forceNetworkRefreshNext = true
                 retry.update { it + 1 }
             }
@@ -803,7 +897,7 @@ class MainViewModel(
                 _uiState.update { it.copy(userMessage = UserMessage.OpenChat(action.itemId)) }
             }
             is MainAction.DeleteItem -> {
-                val deleted = LostItemsRepository.deleteOwnItem(action.itemId)
+                val deleted = repository.deleteOwnItem(action.itemId)
                 if (deleted) {
                     savedStateHandle[KEY_ACTIVE_TYPE] = null
                     savedStateHandle[KEY_ACTIVE_ID] = null
@@ -816,11 +910,69 @@ class MainViewModel(
                     }
                 }
             }
-            MainAction.NotifyReportSaved -> {
-                savedStateHandle[KEY_MY_REPORTS_TAB] = true
+            is MainAction.ProposeOrConfirmDeal -> {
+                val profile = _uiState.value.profile
+                val outcome = confirmDealCompletionUseCase(
+                    itemId = action.itemId,
+                    actingUserEmail = profile.email,
+                    actingUserName = profile.fullName
+                )
+                when (outcome) {
+                    DealTransitionOutcome.PROPOSED_WAITING_PEER -> {
+                        _uiState.update {
+                            it.copy(userMessage = UserMessage.DealProposedWaitingPeer)
+                        }
+                    }
+                    DealTransitionOutcome.COMPLETED_AND_ARCHIVED -> {
+                        val updatedStats = repository.getProfileStatsForUser(profile.email)
+                        _uiState.update { current ->
+                            current.copy(
+                                profile = current.profile.copy(
+                                    trustPoints = updatedStats.trustPoints,
+                                    returnedCount = updatedStats.returnedCount,
+                                    trustRating = updatedStats.trustRating,
+                                    lostReportsCount = updatedStats.lostReportsCount
+                                ),
+                                userMessage = UserMessage.DealCompletedAndArchived
+                            )
+                        }
+                        retry.update { it + 1 }
+                    }
+                    DealTransitionOutcome.NOT_FOUND -> Unit
+                }
+            }
+            is MainAction.SubmitComplaint -> {
+                val banned = submitUserComplaintUseCase(
+                    itemId = action.itemId,
+                    reporterEmail = _uiState.value.profile.email
+                )
                 _uiState.update {
                     it.copy(
+                        userMessage = if (banned) {
+                            UserMessage.ComplaintTriggeredBan
+                        } else {
+                            UserMessage.ComplaintSubmitted
+                        }
+                    )
+                }
+            }
+            is MainAction.ModeratorSetBan -> {
+                repository.setAccountBanned(action.targetEmail, action.banned)
+                if (!action.banned) {
+                    _uiState.update {
+                        it.copy(userMessage = UserMessage.AccountUnbannedByModerator)
+                    }
+                }
+            }
+            MainAction.NotifyReportSaved -> {
+                savedStateHandle[KEY_MY_REPORTS_TAB] = true
+                val updatedStats = repository.getProfileStatsForUser(_uiState.value.profile.email)
+                _uiState.update { current ->
+                    current.copy(
                         isMyReportsTab = true,
+                        profile = current.profile.copy(
+                            lostReportsCount = updatedStats.lostReportsCount
+                        ),
                         userMessage = UserMessage.ReportSaved
                     )
                 }

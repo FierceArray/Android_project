@@ -11,6 +11,9 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.findme.ui.theme.AppFont
 import com.findme.ui.theme.ThemeMode
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -44,7 +47,10 @@ data class StoredAppPreferences(
     }
 }
 
-class UserPreferencesManager(context: Context) {
+@Singleton
+class UserPreferencesManager @Inject constructor(
+    @ApplicationContext context: Context
+) {
     private val dataStore = context.applicationContext.findMeDataStore
 
     private val fontKey = stringPreferencesKey("app_font")

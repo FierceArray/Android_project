@@ -1,7 +1,8 @@
 package com.findme
 
 import android.content.Context
-import io.ktor.serialization.ContentConvertException
+import com.findme.domain.UserProfileStats
+import com.findme.domain.VerifyPasswordUseCase
 import java.io.IOException
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -27,58 +29,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 
-data class SearchRequest(
-    val role: AppRole,
-    val query: String,
-    val category: IconCategory?,
-    val onlyMine: Boolean,
-    val sortOrder: SortOrder
-)
-
-data class ChatMessage(
-    val id: String,
-    val itemId: String,
-    val senderName: String,
-    val senderEmail: String,
-    val text: String,
-    val timestampMillis: Long,
-    val isDelivered: Boolean = true,
-    val syncStatus: SyncStatus = SyncStatus.SYNCED
-)
-
-interface ReportsRepository {
-    suspend fun search(
-        request: SearchRequest,
-        cursor: String? = null
-    ): LoadResult<LostItemPage>
-}
-
-class NetworkReportsRepository(
-    private val remote: RemoteLostItemsDataSource
-) : ReportsRepository {
-    override suspend fun search(
-        request: SearchRequest,
-        cursor: String?
-    ): LoadResult<LostItemPage> = try {
-        LoadResult.Success(remote.search(request, cursor).toDomain())
-    } catch (error: Exception) {
-        currentCoroutineContext().ensureActive()
-        val failure = when (error) {
-            is CancellationException -> throw error
-            is ApiFailure -> error.error
-            is IOException -> NetworkError.Unavailable
-            is SerializationException,
-            is ContentConvertException,
-            is io.ktor.client.call.NoTransformationFoundException,
-            is InvalidPayloadException -> NetworkError.InvalidData
-            else -> throw error
-        }
-        LoadResult.Failure(failure)
-    }
-}
-
 object LostItemsRepository : ReportsRepository {
     private const val FIXED_DEMO_BASE_TIME_MILLIS = 1_764_940_000_000L
+    const val SUPPORT_APPEAL_ITEM_ID = "support_appeal_fraud_suspect@mephi.ru"
     private val mutex = Mutex()
 
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
@@ -88,7 +41,8 @@ object LostItemsRepository : ReportsRepository {
     private var localSource: LostItemsLocalDataSource? = null
     private var preferencesManager: UserPreferencesManager? = null
 
-    val tokenProvider = MemoryTokenProvider("token_nz_vitro")
+    var tokenProvider = MemoryTokenProvider("token_nz_vitro")
+        private set
 
     private val _currentUserEmail = MutableStateFlow("nz.vitro@gmail.com")
     val currentUserEmail: StateFlow<String> = _currentUserEmail.asStateFlow()
@@ -102,6 +56,73 @@ object LostItemsRepository : ReportsRepository {
     private val _backgroundTaskState = MutableStateFlow<BackgroundTaskEntity?>(null)
     val backgroundTaskState: StateFlow<BackgroundTaskEntity?> = _backgroundTaskState.asStateFlow()
 
+    private val _dealStages = MutableStateFlow<Map<String, DealStage>>(emptyMap())
+    val dealStages: StateFlow<Map<String, DealStage>> = _dealStages.asStateFlow()
+
+    private val _bannedEmails = MutableStateFlow(setOf("fraud_suspect@mephi.ru"))
+    val bannedEmails: StateFlow<Set<String>> = _bannedEmails.asStateFlow()
+
+    private val _complaintCounts = MutableStateFlow(mapOf("fraud_suspect@mephi.ru" to 3))
+    val complaintCounts: StateFlow<Map<String, Int>> = _complaintCounts.asStateFlow()
+
+    private val _reportedItemIds = MutableStateFlow<Set<String>>(emptySet())
+    val reportedItemIds: StateFlow<Set<String>> = _reportedItemIds.asStateFlow()
+
+    private val profileStatsByEmail = mutableMapOf(
+        "nz.vitro@gmail.com" to UserProfileStats(
+            trustRating = "4.9",
+            trustPoints = 145,
+            returnedCount = 5,
+            lostReportsCount = 2,
+            emailVerified = true
+        ),
+        "a.smirnov@mephi.ru" to UserProfileStats(
+            trustRating = "5.0",
+            trustPoints = 520,
+            returnedCount = 9,
+            lostReportsCount = 5,
+            emailVerified = true
+        ),
+        "moderator@findme.ru" to UserProfileStats(
+            trustRating = "5.0",
+            trustPoints = 950,
+            returnedCount = 12,
+            lostReportsCount = 0,
+            emailVerified = true
+        ),
+        "fraud_suspect@mephi.ru" to UserProfileStats(
+            trustRating = "2.1",
+            trustPoints = 10,
+            returnedCount = 0,
+            lostReportsCount = 1,
+            emailVerified = false
+        )
+    )
+
+    private data class SaltedPasswordRecord(
+        val salt: String,
+        val passwordHash: String
+    )
+
+    private val passwordDatabase = mutableMapOf(
+        "nz.vitro@gmail.com" to SaltedPasswordRecord(
+            salt = "salt_nz_2026",
+            passwordHash = VerifyPasswordUseCase.hashPasswordWithSalt("findme2026", "salt_nz_2026")
+        ),
+        "a.smirnov@mephi.ru" to SaltedPasswordRecord(
+            salt = "salt_sherlock_2026",
+            passwordHash = VerifyPasswordUseCase.hashPasswordWithSalt("findme2026", "salt_sherlock_2026")
+        ),
+        "moderator@findme.ru" to SaltedPasswordRecord(
+            salt = "salt_mod_2026",
+            passwordHash = VerifyPasswordUseCase.hashPasswordWithSalt("findme2026", "salt_mod_2026")
+        ),
+        "fraud_suspect@mephi.ru" to SaltedPasswordRecord(
+            salt = "salt_banned_2026",
+            passwordHash = VerifyPasswordUseCase.hashPasswordWithSalt("findme2026", "salt_banned_2026")
+        )
+    )
+
     private val verifiedReportIds = setOf("found_1", "found_3", "found_5", "lost_1", "lost_2")
 
     private val itemOwners = mutableMapOf(
@@ -113,7 +134,8 @@ object LostItemsRepository : ReportsRepository {
         "lost_1" to "nz.vitro@gmail.com",
         "lost_2" to "a.smirnov@mephi.ru",
         "lost_3" to "e.volkova@mephi.ru",
-        "lost_4" to "p.morozov@mephi.ru"
+        "lost_4" to "p.morozov@mephi.ru",
+        SUPPORT_APPEAL_ITEM_ID to "fraud_suspect@mephi.ru"
     )
 
     private val initialServerItems = listOf(
@@ -236,6 +258,18 @@ object LostItemsRepository : ReportsRepository {
             isVerified = false,
             photoAttachment = PhotoAttachment.KEYS_PHOTO,
             iconType = IconCategory.OTHER
+        ),
+        LostItem(
+            id = SUPPORT_APPEAL_ITEM_ID,
+            type = ItemType.LOST,
+            category = "Апелляция в поддержку",
+            description = "Обращение по поводу ограничения доступа к профилю",
+            location = "Служба безопасности Find me",
+            createdAtMillis = FIXED_DEMO_BASE_TIME_MILLIS - 2 * 60 * 1000L,
+            ownerEmail = "fraud_suspect@mephi.ru",
+            isMine = false,
+            isVerified = false,
+            iconType = IconCategory.OTHER
         )
     )
 
@@ -259,6 +293,16 @@ object LostItemsRepository : ReportsRepository {
             timestampMillis = FIXED_DEMO_BASE_TIME_MILLIS - 4 * 60 * 1000L,
             isDelivered = true,
             syncStatus = SyncStatus.SYNCED
+        ),
+        ChatMessage(
+            id = "msg_appeal_1",
+            itemId = SUPPORT_APPEAL_ITEM_ID,
+            senderName = "Служба поддержки Find me",
+            senderEmail = "moderator@findme.ru",
+            text = "Здравствуйте! Ваш профиль был временно ограничен из-за жалоб пользователей. Опишите ситуацию в этом чате — модератор рассмотрит обращение.",
+            timestampMillis = FIXED_DEMO_BASE_TIME_MILLIS - 2 * 60 * 1000L,
+            isDelivered = true,
+            syncStatus = SyncStatus.SYNCED
         )
     )
 
@@ -274,76 +318,183 @@ object LostItemsRepository : ReportsRepository {
     private val _itemsWithMessages = MutableStateFlow<List<LostItemWithMessages>>(emptyList())
     val itemsWithMessages: StateFlow<List<LostItemWithMessages>> = _itemsWithMessages.asStateFlow()
 
-    fun initializeOfflineStorage(context: Context) {
+    fun bindDataSources(
+        roomSource: LostItemsLocalDataSource,
+        prefs: UserPreferencesManager,
+        tokens: MemoryTokenProvider
+    ) {
         if (localSource != null) return
         synchronized(this) {
             if (localSource != null) return
-            val appCtx = context.applicationContext
+            localSource = roomSource
+            preferencesManager = prefs
+            tokenProvider = tokens
+            startObservingLocalFlows(roomSource, prefs)
+        }
+    }
+
+    fun initializeOfflineStorage(context: Context) {
+        val appCtx = context.applicationContext
+        createOperationsChannel(appCtx)
+        BackgroundSyncScheduler.schedulePeriodicCatalogSync(appCtx)
+        if (localSource != null) return
+        synchronized(this) {
+            if (localSource != null) return
             val database = FindMeDatabase.getInstance(appCtx)
             val roomSource = RoomLostItemsLocalDataSource(database.lostItemDao())
             val prefs = UserPreferencesManager(appCtx)
             localSource = roomSource
             preferencesManager = prefs
+            startObservingLocalFlows(roomSource, prefs)
+        }
+    }
 
-            createOperationsChannel(appCtx)
-            BackgroundSyncScheduler.schedulePeriodicCatalogSync(appCtx)
-
-            repositoryScope.launch {
-                prefs.preferencesFlow.collect { stored ->
-                    _lastSyncMillis.value = stored.lastSyncMillis
-                    if (stored.userEmail.isNotBlank()) {
-                        _currentUserEmail.value = stored.userEmail.lowercase()
-                    }
+    private fun startObservingLocalFlows(
+        roomSource: LostItemsLocalDataSource,
+        prefs: UserPreferencesManager
+    ) {
+        repositoryScope.launch {
+            prefs.preferencesFlow.collect { stored ->
+                _lastSyncMillis.value = stored.lastSyncMillis
+                if (stored.userEmail.isNotBlank()) {
+                    _currentUserEmail.value = stored.userEmail.lowercase()
                 }
             }
+        }
 
-            repositoryScope.launch {
-                combine(
-                    roomSource.observeAllItems(),
-                    _currentUserEmail
-                ) { entities, activeEmail ->
-                    entities.map { entity ->
-                        itemOwners[entity.id] = entity.ownerEmail
-                        entity.toDomain(activeEmail)
-                    }
-                }.collect { domainItems ->
-                    _allItems.value = domainItems
+        repositoryScope.launch {
+            combine(
+                roomSource.observeAllItems(),
+                _currentUserEmail,
+                _dealStages
+            ) { entities, activeEmail, stages ->
+                entities.map { entity ->
+                    itemOwners[entity.id] = entity.ownerEmail
+                    val stage = stages[entity.id] ?: DealStage.ACTIVE
+                    entity.toDomain(activeEmail).copy(dealStage = stage)
                 }
+            }.collect { domainItems ->
+                _allItems.value = domainItems
             }
+        }
 
-            repositoryScope.launch {
-                roomSource.observeAllMessages()
-                    .map { entities -> entities.map { it.toDomain() } }
-                    .collect { domainMessages ->
-                        _chatMessages.value = domainMessages
-                    }
-            }
-
-            repositoryScope.launch {
-                roomSource.observeItemsWithMessages().collect { relations ->
-                    _itemsWithMessages.value = relations
+        repositoryScope.launch {
+            roomSource.observeAllMessages()
+                .map { entities -> entities.map { it.toDomain() } }
+                .collect { domainMessages ->
+                    _chatMessages.value = domainMessages
                 }
-            }
+        }
 
-            repositoryScope.launch {
-                roomSource.observeBackgroundTask(BACKGROUND_TASK_DB_KEY).collect { task ->
-                    _backgroundTaskState.value = task
-                }
+        repositoryScope.launch {
+            roomSource.observeItemsWithMessages().collect { relations ->
+                _itemsWithMessages.value = relations
+            }
+        }
+
+        repositoryScope.launch {
+            roomSource.observeBackgroundTask(BACKGROUND_TASK_DB_KEY).collect { task ->
+                _backgroundTaskState.value = task
             }
         }
     }
 
-    fun observePreferences(): Flow<StoredAppPreferences>? =
-        preferencesManager?.preferencesFlow
+    fun observePreferences(): Flow<StoredAppPreferences> =
+        preferencesManager?.preferencesFlow ?: emptyFlow()
 
     fun getPreferencesManager(): UserPreferencesManager? =
         preferencesManager
 
+    fun getDealStage(itemId: String): DealStage =
+        _dealStages.value[itemId] ?: DealStage.ACTIVE
+
+    fun updateDealStage(itemId: String, stage: DealStage) {
+        _dealStages.update { current -> current + (itemId to stage) }
+    }
+
+    fun markItemReported(itemId: String, targetEmail: String): Int {
+        _reportedItemIds.update { it + itemId }
+        val key = targetEmail.trim().lowercase()
+        val updatedCount = (_complaintCounts.value[key] ?: 0) + 1
+        _complaintCounts.update { it + (key to updatedCount) }
+        return updatedCount
+    }
+
+    fun isAccountBanned(email: String): Boolean =
+        _bannedEmails.value.contains(email.trim().lowercase())
+
+    fun setAccountBanned(email: String, banned: Boolean) {
+        val key = email.trim().lowercase()
+        _bannedEmails.update { current ->
+            if (banned) current + key else current - key
+        }
+    }
+
+    fun getProfileStatsForUser(email: String): UserProfileStats {
+        val key = email.trim().lowercase()
+        val base = profileStatsByEmail.getOrPut(key) {
+            UserProfileStats(
+                trustRating = "4.5",
+                trustPoints = 50,
+                returnedCount = 0,
+                lostReportsCount = 0,
+                emailVerified = true
+            )
+        }
+        val currentLostCount = _allItems.value.count {
+            !it.id.startsWith("support_appeal_") &&
+                    it.type == ItemType.LOST &&
+                    it.ownerEmail.equals(key, ignoreCase = true)
+        }
+        val effectiveLost = maxOf(base.lostReportsCount, currentLostCount)
+        return base.copy(lostReportsCount = effectiveLost)
+    }
+
+    fun awardDealCompletionStats(email: String): UserProfileStats {
+        val key = email.trim().lowercase()
+        val current = getProfileStatsForUser(key)
+        val newPoints = current.trustPoints + 25
+        val newReturned = current.returnedCount + 1
+        val newRating = if (newPoints >= 200 || newReturned >= 6) "5.0" else "4.9"
+        val updated = current.copy(
+            trustRating = newRating,
+            trustPoints = newPoints,
+            returnedCount = newReturned
+        )
+        profileStatsByEmail[key] = updated
+        return updated
+    }
+
+    fun verifyAccountPassword(email: String, plainPassword: String): Boolean {
+        val key = email.trim().lowercase()
+        val record = passwordDatabase[key]
+        if (record == null) {
+            val newSalt = "salt_${key.hashCode()}"
+            val hash = VerifyPasswordUseCase.hashPasswordWithSalt(plainPassword, newSalt)
+            passwordDatabase[key] = SaltedPasswordRecord(newSalt, hash)
+            return plainPassword.length >= 4
+        }
+        val candidateHash = VerifyPasswordUseCase.hashPasswordWithSalt(plainPassword, record.salt)
+        return candidateHash == record.passwordHash
+    }
+
+    fun resetAccountPasswordByEmail(email: String, newPlainPassword: String) {
+        val key = email.trim().lowercase()
+        val newSalt = "salt_reset_${System.currentTimeMillis()}"
+        val newHash = VerifyPasswordUseCase.hashPasswordWithSalt(newPlainPassword, newSalt)
+        passwordDatabase[key] = SaltedPasswordRecord(newSalt, newHash)
+    }
+
     suspend fun clearLocalCache() {
-        localSource?.clearAllCache()
-        _allItems.value = emptyList()
-        _chatMessages.value = emptyList()
-        _itemsWithMessages.value = emptyList()
+        val activeEmail = _currentUserEmail.value
+        localSource?.clearPublicFeedCache(activeEmail)
+        _allItems.update { items ->
+            items.filter { item ->
+                item.ownerEmail.equals(activeEmail, ignoreCase = true) ||
+                        item.syncStatus != SyncStatus.SYNCED ||
+                        item.id.startsWith("support_appeal_")
+            }
+        }
         _lastSyncMillis.value = 0L
         preferencesManager?.updateLastSyncTimestamp(0L)
     }
@@ -386,6 +537,34 @@ object LostItemsRepository : ReportsRepository {
         val source = localSource
         if (source != null) {
             repositoryScope.launch {
+                source.upsertMessage(msg.toEntity())
+            }
+        }
+    }
+
+    fun sendSupportAppealMessage(bannedEmail: String, senderName: String, text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        val appealItemId = SUPPORT_APPEAL_ITEM_ID
+        val supportItem = _allItems.value.find { it.id == appealItemId }
+            ?: initialServerItems.first { it.id == appealItemId }
+
+        val msg = ChatMessage(
+            id = "msg_appeal_${System.currentTimeMillis()}",
+            itemId = appealItemId,
+            senderName = senderName,
+            senderEmail = bannedEmail.trim().lowercase(),
+            text = trimmed,
+            timestampMillis = System.currentTimeMillis(),
+            isDelivered = true,
+            syncStatus = SyncStatus.SYNCED
+        )
+        _chatMessages.update { (it + msg).sortedBy { m -> m.timestampMillis } }
+        remoteServerMessages.update { (it + msg).sortedBy { m -> m.timestampMillis } }
+        val source = localSource
+        if (source != null) {
+            repositoryScope.launch {
+                source.upsertItem(supportItem.toEntity())
                 source.upsertMessage(msg.toEntity())
             }
         }
@@ -453,15 +632,23 @@ object LostItemsRepository : ReportsRepository {
         cursor: String?,
         forceRefresh: Boolean
     ): LostItemPage {
-        val source = localSource
         val nowMillis = System.currentTimeMillis()
         val lastSync = _lastSyncMillis.value
         val cacheStale = lastSync <= 0L || (nowMillis - lastSync) > StoredAppPreferences.CACHE_MAX_AGE_MILLIS
-        val localCount = source?.getItemsCount() ?: _allItems.value.size
-        val hasLocalCache = localCount > 0
+        val activeEmail = _currentUserEmail.value
+        val hasPublicCache = _allItems.value.any {
+            !it.id.startsWith("support_appeal_") && !it.ownerEmail.equals(activeEmail, ignoreCase = true)
+        }
+        val hasRelevantCache = if (request.onlyMine) {
+            _allItems.value.any {
+                !it.id.startsWith("support_appeal_") && it.ownerEmail.equals(activeEmail, ignoreCase = true)
+            }
+        } else {
+            hasPublicCache
+        }
 
         val isFirstPage = cursor == null || cursor == "page-1"
-        val shouldSyncWithRemote = isFirstPage && (forceRefresh || !hasLocalCache || cacheStale)
+        val shouldSyncWithRemote = isFirstPage && (forceRefresh || !hasRelevantCache || cacheStale)
 
         var syncFailure: NetworkError? = null
         var metadataAvailable = true
@@ -472,18 +659,18 @@ object LostItemsRepository : ReportsRepository {
             } catch (error: CancellationException) {
                 throw error
             } catch (error: ApiFailure) {
-                if (!hasLocalCache || error.error is NetworkError.Unauthorized) {
+                if (!hasRelevantCache || error.error is NetworkError.Unauthorized) {
                     throw error
                 }
                 syncFailure = error.error
             } catch (error: IOException) {
                 currentCoroutineContext().ensureActive()
-                if (!hasLocalCache) {
+                if (!hasRelevantCache) {
                     throw error
                 }
                 syncFailure = NetworkError.Unavailable
             }
-        } else if (!_isOnline.value && !hasLocalCache) {
+        } else if (!_isOnline.value && !hasRelevantCache) {
             throw IOException("Offline and local cache is empty")
         }
 
@@ -557,9 +744,10 @@ object LostItemsRepository : ReportsRepository {
         val serverDtos = serverItems.map { item ->
             val owner = itemOwners[item.id] ?: item.ownerEmail
             val isItemVerified = verifiedIds?.contains(item.id) ?: item.isVerified
+            val safeSegment = if (item.type == ItemType.FOUND) "found" else "lost"
             LostItemDto(
                 id = item.id,
-                type = item.type.pathSegment,
+                type = safeSegment,
                 category = item.category,
                 description = item.description,
                 location = item.location,
@@ -605,12 +793,17 @@ object LostItemsRepository : ReportsRepository {
 
         val source = localSource
         val activeEmail = _currentUserEmail.value
+        val stages = _dealStages.value
         if (source != null) {
             source.saveServerSnapshotInTransaction(entitiesToSave, messagesToSave)
-            _allItems.value = entitiesToSave.map { it.toDomain(activeEmail) }
+            _allItems.value = entitiesToSave.map {
+                it.toDomain(activeEmail).copy(dealStage = stages[it.id] ?: DealStage.ACTIVE)
+            }
             _chatMessages.value = messagesToSave.map { it.toDomain() }
         } else {
-            _allItems.value = entitiesToSave.map { it.toDomain(activeEmail) }
+            _allItems.value = entitiesToSave.map {
+                it.toDomain(activeEmail).copy(dealStage = stages[it.id] ?: DealStage.ACTIVE)
+            }
             _chatMessages.value = messagesToSave.map { it.toDomain() }
         }
 
@@ -630,25 +823,29 @@ object LostItemsRepository : ReportsRepository {
         syncError: NetworkError?
     ): LostItemPage = withContext(cpuDispatcher) {
         val activeEmail = _currentUserEmail.value
+        val stages = _dealStages.value
         val sourceItems = if (_allItems.value.isNotEmpty() || localSource != null) {
             _allItems.value
         } else {
             remoteServerItems.value
         }
 
-        val snapshot = sourceItems.map { item ->
-            val owner = itemOwners[item.id] ?: item.ownerEmail
-            val verified = if (isMetadataAvailable) {
-                item.isVerified || verifiedReportIds.contains(item.id)
-            } else {
-                false
+        val snapshot = sourceItems
+            .filterNot { it.id.startsWith("support_appeal_") }
+            .map { item ->
+                val owner = itemOwners[item.id] ?: item.ownerEmail
+                val verified = if (isMetadataAvailable) {
+                    item.isVerified || verifiedReportIds.contains(item.id)
+                } else {
+                    false
+                }
+                item.copy(
+                    ownerEmail = owner,
+                    isMine = owner.equals(activeEmail, ignoreCase = true),
+                    isVerified = verified,
+                    dealStage = stages[item.id] ?: item.dealStage
+                )
             }
-            item.copy(
-                ownerEmail = owner,
-                isMine = owner.equals(activeEmail, ignoreCase = true),
-                isVerified = verified
-            )
-        }
 
         val targetType = if (request.role == AppRole.LOST_SOMETHING) ItemType.FOUND else ItemType.LOST
         val sectionItems = snapshot.filter { item ->
@@ -731,12 +928,14 @@ object LostItemsRepository : ReportsRepository {
             else -> list.find { it.id == itemId }
         }
         val activeEmail = _currentUserEmail.value
+        val stages = _dealStages.value
         return found?.let {
             val owner = itemOwners[it.id] ?: it.ownerEmail
             it.copy(
                 ownerEmail = owner,
                 isMine = owner.equals(activeEmail, ignoreCase = true),
-                isVerified = it.isVerified || verifiedReportIds.contains(it.id)
+                isVerified = it.isVerified || verifiedReportIds.contains(it.id),
+                dealStage = stages[it.id] ?: it.dealStage
             )
         }
     }
@@ -749,13 +948,16 @@ object LostItemsRepository : ReportsRepository {
             remoteServerItems.value
         }
         val found = list.find { it.id == itemId }
+            ?: initialServerItems.find { it.id == itemId }
         val activeEmail = _currentUserEmail.value
+        val stages = _dealStages.value
         return found?.let {
             val owner = itemOwners[it.id] ?: it.ownerEmail
             it.copy(
                 ownerEmail = owner,
                 isMine = owner.equals(activeEmail, ignoreCase = true),
-                isVerified = it.isVerified || verifiedReportIds.contains(it.id)
+                isVerified = it.isVerified || verifiedReportIds.contains(it.id),
+                dealStage = stages[it.id] ?: it.dealStage
             )
         }
     }
@@ -796,6 +998,12 @@ object LostItemsRepository : ReportsRepository {
         } else {
             val newId = "${type.pathSegment}_${nowMillis % 100000}"
             itemOwners[newId] = activeEmail
+            if (type == ItemType.LOST) {
+                val stats = getProfileStatsForUser(activeEmail)
+                profileStatsByEmail[activeEmail] = stats.copy(
+                    lostReportsCount = stats.lostReportsCount + 1
+                )
+            }
             LostItem(
                 id = newId,
                 type = type,

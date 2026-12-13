@@ -6,7 +6,16 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -21,7 +30,19 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material3.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -35,6 +56,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.findme.domain.BackgroundTaskStatus
 import com.findme.ui.theme.AppDimens
 import com.findme.ui.theme.AppFont
 import com.findme.ui.theme.FindMeTheme
@@ -43,16 +65,18 @@ import com.findme.ui.theme.ThemeMode
 @Composable
 fun SettingsScreen(
     settings: SettingsUiState,
+    persistedTask: BackgroundTaskStatus? = null,
     onAction: (MainAction) -> Unit,
     onOpenSystemLanguageSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val persistedTask by LostItemsRepository.backgroundTaskState.collectAsStateWithLifecycle()
-    val activeProgressFlow = remember(context) {
-        BackgroundSyncScheduler.observeActiveProgressPercent(context)
+    val chainFlow = remember(context) {
+        BackgroundSyncScheduler.observeChainExecutionState(context)
     }
-    val activeWorkPercent by activeProgressFlow.collectAsStateWithLifecycle(initialValue = null)
+    val chainState by chainFlow.collectAsStateWithLifecycle(
+        initialValue = ChainExecutionState(isRunning = false, activePercent = null)
+    )
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -60,8 +84,20 @@ fun SettingsScreen(
         BackgroundSyncScheduler.startUniqueBlindSearchChain(context)
     }
 
-    val isWorkRunning = activeWorkPercent != null || persistedTask?.status == "RUNNING"
-    val displayPercent = activeWorkPercent ?: persistedTask?.progressPercent ?: 0
+    val isActuallyRunning = chainState.isRunning
+    val isPersistedInterrupted = !isActuallyRunning && persistedTask?.status == "RUNNING"
+    val displayPercent = when {
+        isActuallyRunning -> chainState.activePercent ?: persistedTask?.progressPercent ?: 15
+        persistedTask?.status == "SUCCEEDED" -> 100
+        else -> 0
+    }
+
+    val summary = when {
+        isActuallyRunning -> persistedTask?.summaryText ?: stringResource(R.string.worker_step_syncing)
+        isPersistedInterrupted -> stringResource(R.string.worker_status_cancelled)
+        persistedTask != null -> persistedTask.summaryText
+        else -> stringResource(R.string.worker_status_idle)
+    }
 
     Column(
         modifier = modifier
@@ -104,16 +140,13 @@ fun SettingsScreen(
             }
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(AppDimens.paddingSmall)) {
-                val summary = persistedTask?.summaryText
-                    ?: stringResource(R.string.worker_status_idle)
-
                 Text(
                     text = summary,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
 
-                if (isWorkRunning || displayPercent > 0) {
+                if (isActuallyRunning || persistedTask?.status == "SUCCEEDED") {
                     LinearProgressIndicator(
                         progress = { (displayPercent.coerceIn(0, 100)) / 100f },
                         modifier = Modifier.fillMaxWidth()
@@ -126,12 +159,14 @@ fun SettingsScreen(
                     )
                 }
 
-                persistedTask?.exportFileName?.let { fileName ->
-                    Text(
-                        text = stringResource(R.string.worker_exported_file_label, fileName),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                if (persistedTask?.status == "SUCCEEDED") {
+                    persistedTask.exportFileName?.let { fileName ->
+                        Text(
+                            text = stringResource(R.string.worker_exported_file_label, fileName),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
 
                 Row(
@@ -148,7 +183,7 @@ fun SettingsScreen(
                                 BackgroundSyncScheduler.startUniqueBlindSearchChain(context)
                             }
                         },
-                        enabled = !isWorkRunning,
+                        enabled = !isActuallyRunning,
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary
@@ -160,7 +195,7 @@ fun SettingsScreen(
                         )
                     }
 
-                    if (isWorkRunning) {
+                    if (isActuallyRunning) {
                         OutlinedButton(
                             onClick = {
                                 BackgroundSyncScheduler.cancelBlindSearchChain(context)

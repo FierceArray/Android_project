@@ -27,14 +27,21 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
+import com.findme.domain.CatalogRepository
+import com.findme.domain.SaveReportUseCase
 import com.findme.ui.theme.AppDimens
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 
-class EditItemViewModel(
-    private val savedState: SavedStateHandle
+@HiltViewModel
+class EditItemViewModel @Inject constructor(
+    private val savedState: SavedStateHandle,
+    private val repository: CatalogRepository,
+    private val saveReportUseCase: SaveReportUseCase
 ) : ViewModel() {
 
     val initialized = savedState.getStateFlow("initialized", false)
@@ -48,16 +55,19 @@ class EditItemViewModel(
     val photoAttachmentName = savedState.getStateFlow("photo", PhotoAttachment.NONE.name)
 
     private var initialSnapshot: String = ""
+    private var loadedKey: String = ""
 
     fun initIfNeeded(itemId: String?, defaultTypeSegment: String) {
-        val existing = itemId?.let { LostItemsRepository.getItemById(it) }
+        val currentKey = "${itemId ?: "new"}_$defaultTypeSegment"
+        val existing = itemId?.let { repository.getItemById(it) }
         val defaultType = if (defaultTypeSegment == ItemType.FOUND.pathSegment) {
             ItemType.FOUND
         } else {
             ItemType.LOST
         }
 
-        if (!initialized.value) {
+        if (!initialized.value || loadedKey != currentKey) {
+            loadedKey = currentKey
             if (existing != null) {
                 savedState["type"] = existing.type.name
                 savedState["title"] = existing.category
@@ -91,6 +101,28 @@ class EditItemViewModel(
         val current = "${itemTypeName.value}|${categoryTitle.value}|${location.value}|${description.value}|${secretMarks.value}|${iconCategoryName.value}|${photoAttachmentName.value}"
         return current != initialSnapshot || changeNote.value.isNotBlank()
     }
+
+    fun saveReport(
+        existingId: String?,
+        type: ItemType,
+        categoryTitle: String,
+        description: String,
+        location: String,
+        iconType: IconCategory,
+        photoAttachment: PhotoAttachment,
+        changeNote: String,
+        secretMarks: String
+    ): LostItem = saveReportUseCase(
+        existingId = existingId,
+        type = type,
+        categoryTitle = categoryTitle,
+        description = description,
+        location = location,
+        iconType = iconType,
+        photoAttachment = photoAttachment,
+        changeNote = changeNote,
+        secretMarks = secretMarks
+    )
 
     fun onTypeChange(type: ItemType) {
         savedState["type"] = type.name
@@ -132,11 +164,9 @@ fun EditItemRouteScreen(
     foldPosture: FoldPosture,
     onSaved: (LostItem) -> Unit,
     onCancel: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    vm: EditItemViewModel = hiltViewModel(key = itemId ?: "create_$defaultTypeSegment")
 ) {
-    val vmKey = itemId ?: "create_$defaultTypeSegment"
-    val vm: EditItemViewModel = viewModel(key = vmKey)
-
     LaunchedEffect(itemId, defaultTypeSegment) {
         vm.initIfNeeded(itemId, defaultTypeSegment)
     }
@@ -396,7 +426,7 @@ fun EditItemRouteScreen(
 
             Button(
                 onClick = {
-                    val saved = LostItemsRepository.saveItem(
+                    val saved = vm.saveReport(
                         existingId = itemId,
                         type = itemType,
                         categoryTitle = title,

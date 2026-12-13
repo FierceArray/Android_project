@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import dagger.hilt.android.qualifiers.ApplicationContext
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngine
@@ -33,6 +34,9 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.atomic.AtomicReference
+import javax.inject.Inject
+import javax.inject.Qualifier
+import javax.inject.Singleton
 import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -48,6 +52,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class PublicApi
+
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class AccountApi
+
 val apiJson = Json {
     ignoreUnknownKeys = true
     isLenient = false
@@ -58,7 +70,11 @@ fun interface TokenProvider {
     fun token(): String?
 }
 
+@Singleton
 class MemoryTokenProvider(initialToken: String? = "token_nz_vitro") : TokenProvider {
+    @Inject
+    constructor() : this("token_nz_vitro")
+
     private val current = AtomicReference<String?>(initialToken)
 
     override fun token(): String? = current.get()
@@ -72,7 +88,7 @@ fun interface NetworkClock {
     fun millis(): Long
 }
 
-class SystemNetworkClock : NetworkClock {
+class SystemNetworkClock @Inject constructor() : NetworkClock {
     override fun millis(): Long = System.currentTimeMillis()
 }
 
@@ -155,7 +171,9 @@ fun createHttpClientWithEngine(
     }
 }
 
-class FindMeApiService(private val client: HttpClient) {
+class FindMeApiService @Inject constructor(
+    @AccountApi private val client: HttpClient
+) {
     suspend fun search(
         query: String,
         role: String,
@@ -230,7 +248,7 @@ suspend fun httpFailure(response: HttpResponse, clock: NetworkClock): ApiFailure
     return ApiFailure(response.status.value, error)
 }
 
-class RemoteLostItemsDataSource(
+class RemoteLostItemsDataSource @Inject constructor(
     private val api: FindMeApiService,
     private val clock: NetworkClock = SystemNetworkClock()
 ) {
@@ -310,7 +328,10 @@ fun NetworkCapabilities?.hasPhysicalInternet(): Boolean {
     return hasInternetCap && hasPhysicalTransport && isValidatedOrNotVpn
 }
 
-class ConnectivityObserver(context: Context) {
+@Singleton
+class ConnectivityObserver @Inject constructor(
+    @ApplicationContext context: Context
+) {
     private val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
 
     fun isCurrentlyConnected(): Boolean {

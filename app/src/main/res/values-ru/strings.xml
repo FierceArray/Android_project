@@ -63,29 +63,29 @@
     <string name="detail_secret_marks">Скрытые приметы для проверки владения: %1$s</string>
     <string name="edit_field_secret_marks">Скрытые приметы (только для проверки в чате)</string>
     <string name="toast_sync_failed_using_cache">Не удалось обновить с сервера: показана сохранённая копия</string>
-    <string name="toast_cache_cleared">Сохранённый кэш анкет очищен</string>
+    <string name="toast_cache_cleared">Временные данные ленты очищены. Ваши анкеты и переписки сохранены.</string>
     <string name="alerts_dialog_title">Отклики и переписки</string>
     <string name="action_close">Закрыть</string>
 
-    <string name="notif_channel_operations_name">Фоновая синхронизация и Слепой поиск</string>
-    <string name="notif_channel_operations_desc">Уведомления о прогрессе автосопоставления анкет и выгрузке цифрового следа</string>
-    <string name="settings_bg_sync_title">Фоновый поиск совпадений и цифровой след</string>
-    <string name="settings_bg_sync_desc">Запуск цепочки WorkManager: отправка отложенных анкет, автосопоставление потерь и находок и экспорт отчёта цифрового следа</string>
-    <string name="worker_sync_title">Find me: фоновая обработка</string>
-    <string name="worker_notif_done_title">Слепой поиск и цифровой след завершены</string>
-    <string name="worker_step_syncing">Этап 1/2: отправка отложенных анкет и синхронизация...</string>
-    <string name="worker_step_matching">Этап 1/2: алгоритмический поиск совпадений анкет...</string>
-    <string name="worker_step_matched_summary">Этап 1 завершён: найдено потенциальных совпадений: %1$d</string>
-    <string name="worker_step_exporting_trace">Этап 2/2: формирование защищённого отчёта цифрового следа...</string>
-    <string name="worker_status_idle">Фоновая задача не запущена. Нажмите кнопку ниже для запуска цепочки синхронизации и аудита.</string>
-    <string name="worker_status_retrying">Временная ошибка сети: запланирован повтор №%1$d с задержкой backoff...</string>
-    <string name="worker_status_failed_network">Фоновая синхронизация не удалась: нет соединения после повторов</string>
-    <string name="worker_status_failed_data">Ошибка обработки данных в фоновой задаче</string>
-    <string name="worker_status_cancelled">Фоновая операция отменена пользователем</string>
-    <string name="worker_status_completed_summary">Готово: найдено совпадений слепого поиска: %1$d, отправлено анкет: %2$d, отчёт сохранён в %3$s</string>
+    <string name="notif_channel_operations_name">Фоновая синхронизация и поиск</string>
+    <string name="notif_channel_operations_desc">Уведомления о найденных совпадениях и отчётах поиска</string>
+    <string name="settings_bg_sync_title">Поиск совпадений и отчёт о поиске</string>
+    <string name="settings_bg_sync_desc">Отправка сохранённых объявлений, поиск похожих вещей по району и обновление журнала поиска</string>
+    <string name="worker_sync_title">Find me: поиск совпадений</string>
+    <string name="worker_notif_done_title">Поиск завершён</string>
+    <string name="worker_step_syncing">Этап 1/2: отправка сохранённых объявлений...</string>
+    <string name="worker_step_matching">Этап 1/2: поиск похожих объявлений...</string>
+    <string name="worker_step_matched_summary">Этап 1 завершён: найдено возможных совпадений: %1$d</string>
+    <string name="worker_step_exporting_trace">Этап 2/2: сохранение отчёта о поиске...</string>
+    <string name="worker_status_idle">Всё обновлено. Нажмите кнопку ниже, чтобы найти новые совпадения и обновить данные.</string>
+    <string name="worker_status_retrying">Нет связи: повторная попытка №%1$d...</string>
+    <string name="worker_status_failed_network">Не удалось выполнить проверку: нет подключения к интернету</string>
+    <string name="worker_status_failed_data">Ошибка обработки данных при поиске</string>
+    <string name="worker_status_cancelled">Поиск отменён</string>
+    <string name="worker_status_completed_summary">Готово: найдено совпадений: %1$d, обновлено объявлений: %2$d, отчёт сохранён в %3$s</string>
     <string name="worker_progress_percent">Выполнено: %1$d%%</string>
-    <string name="worker_exported_file_label">Файл цифрового следа: %1$s</string>
-    <string name="worker_action_start">Запустить фоновый поиск и аудит</string>
+    <string name="worker_exported_file_label">Файл отчёта: %1$s</string>
+    <string name="worker_action_start">Найти совпадения</string>
 
     <string name="auth_login_title">Вход в аккаунт</string>
     <string name="auth_register_title">Регистрация</string>
@@ -96,7 +96,7 @@
     <string name="auth_action_register">Зарегистрироваться и войти</string>
     <string name="auth_switch_account">Сменить аккаунт</string>
     <string name="auth_logout">Выйти</string>
-    <string name="auth_quick_switch_title">Быстрое переключение демо-аккаунта:</string>
+    <string name="auth_quick_switch_title">Сохранённые профили на устройстве:</string>
 
     <string name="chat_title">Защищённый чат</string>
     <string name="chat_blind_search_hint">Чат верификации (Слепой поиск)</string>
@@ -167,9 +167,9 @@
     <string name="ach_sherlock_desc">Открыто: вы помогли вернуть 5 найденных вещей владельцам</string>
     <string name="ach_verified_title">Проверенный пользователь</string>
     <string name="ach_verified_desc">Открыто: подтверждены почта и телефон</string>
-    <string name="ach_loser_title">Мистер Потеряша (Будущая ачивка)</string>
+    <string name="ach_loser_title">Мистер Потеряша</string>
     <string name="ach_loser_desc">Закрыто: создайте 5 анкет о потерянных вещах</string>
-    <string name="ach_legend_title">Легенда района (Будущая ачивка)</string>
+    <string name="ach_legend_title">Легенда района</string>
     <string name="ach_legend_desc">Закрыто: наберите 500 очков доверия</string>
 
     <string name="settings_title">Настройки</string>
@@ -195,9 +195,9 @@
     <string name="settings_notif_toggle">Включить уведомления о совпадениях</string>
     <string name="settings_notif_messages_toggle">Включить уведомления о новых сообщениях</string>
 
-    <string name="settings_storage_title">Локальные данные и кэш</string>
-    <string name="settings_storage_desc">Очистить сохранённые анкеты для проверки загрузки без кэша</string>
-    <string name="settings_clear_cache_button">Очистить кэш анкет</string>
+    <string name="settings_storage_title">Память и временные данные</string>
+    <string name="settings_storage_desc">Освободить место на устройстве, удалив временно загруженные карточки общей ленты. Ваши личные анкеты и история переписок сохранятся.</string>
+    <string name="settings_clear_cache_button">Очистить временные данные ленты</string>
 
     <string name="settings_privacy_title">Конфиденциальность</string>
     <string name="settings_privacy_desc">Настройки видимости профиля и хранения чатов</string>
@@ -206,11 +206,47 @@
     <string name="settings_privacy_blacklist">Чёрный список пользователей</string>
 
     <string name="cd_profile">Профиль</string>
-    <string name="cd_settings">Настройки</string>
+    <string name="cd_settings">Settings</string>
     <string name="cd_back">Назад</string>
     <string name="cd_add">Добавить</string>
     <string name="cd_notifications">Уведомления</string>
     <string name="cd_share">Поделиться</string>
     <string name="cd_filter_category">Фильтр по категориям</string>
     <string name="cd_sort_time">Сортировка по времени</string>
+
+    <string name="feature_match_banner_title">Найдено совпадение по району</string>
+    <string name="feature_match_banner_subtitle">%1$s • Подходящих объявлений: %2$d</string>
+
+    <string name="auth_error_wrong_password">Неверный пароль. Проверьте ввод или восстановите пароль через почту.</string>
+    <string name="auth_forgot_password">Забыли пароль? Восстановить по почте</string>
+    <string name="auth_reset_dialog_title">Восстановление пароля</string>
+    <string name="auth_reset_dialog_desc">Код подтверждения отправлен на %1$s. Введите код из письма и новый пароль.</string>
+    <string name="auth_reset_code_label">Код подтверждения из письма</string>
+    <string name="auth_reset_new_password_label">Новый пароль (не менее 4 символов)</string>
+    <string name="auth_password_reset_done">Пароль успешно обновлён. Теперь вы можете войти в аккаунт.</string>
+    <string name="auth_demo_moderator">Модератор</string>
+    <string name="auth_demo_banned">Ограниченный профиль</string>
+    <string name="auth_banned_title">Доступ к аккаунту ограничен</string>
+    <string name="auth_banned_desc">Вы были замечены в подозрительных действиях. Если вы считаете, что произошла ошибка, обратитесь в поддержку для подачи апелляции.</string>
+    <string name="auth_action_contact_support">Написать в поддержку для апелляции</string>
+    <string name="auth_appeal_sent_hint">Ваше обращение отправлено в поддержку. Модератор проверит историю переписки и снимет ограничение при подтверждении добросовестности.</string>
+    <string name="moderator_action_unban">Модератор: Снять ограничение с аккаунта</string>
+
+    <string name="deal_action_propose">Завершить сделку</string>
+    <string name="deal_waiting_peer_label">Ожидаем подтверждения от собеседника...</string>
+    <string name="deal_peer_proposed_title">Собеседник предлагает завершить сделку</string>
+    <string name="deal_peer_proposed_subtitle">Подтвердите завершение, если вещь благополучно возвращена владельцу</string>
+    <string name="deal_action_confirm">Подтвердить возврат</string>
+    <string name="deal_dialog_title">Точно завершить сделку?</string>
+    <string name="deal_dialog_message">После подтверждения обеими сторонами анкета и данные переписки будут скрыты из общего доступа и перенесены в защищённый архив. В случае необходимости вы всегда можете обратиться в поддержку для восстановления данных.</string>
+    <string name="deal_archived_banner">Сделка подтверждена обеими сторонами. Переписка перенесена в защищённый архив.</string>
+    <string name="toast_deal_proposed">Предложение отправлено. Ждём подтверждения второй стороны.</string>
+    <string name="toast_deal_completed">Сделка завершена! Начислено +25 очков доверия, анкета перенесена в архив.</string>
+
+    <string name="complaint_dialog_title">Пожаловаться на пользователя?</string>
+    <string name="complaint_dialog_message">Если собеседник выманивает пароли или ведёт себя недобросовестно, модераторы проверят переписку и заблокируют нарушителя.</string>
+    <string name="complaint_action_submit">Отправить жалобу</string>
+    <string name="toast_complaint_submitted">Жалоба отправлена модераторам на проверку</string>
+    <string name="toast_complaint_banned">Достигнут лимит жалоб: аккаунт нарушителя заблокирован</string>
+    <string name="toast_moderator_unbanned">Модератор снял ограничение с аккаунта</string>
 </resources>

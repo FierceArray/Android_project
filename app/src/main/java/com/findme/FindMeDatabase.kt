@@ -18,6 +18,7 @@ import androidx.room.TypeConverter
 import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 
 class FindMeTypeConverters {
@@ -174,7 +175,6 @@ interface LostItemDao {
     )
     suspend fun getAllItemsSnapshot(): List<LostItemEntity>
 
-    @Transaction
     @Query(
         "SELECT id, type, category, description, location, createdAtMillis, updatedAtMillis, " +
                 "changeNote, ownerEmail, isVerified, photoAttachment, iconType, syncStatus, secretMarks " +
@@ -182,7 +182,6 @@ interface LostItemDao {
     )
     fun observeItemsWithMessages(): Flow<List<LostItemWithMessages>>
 
-    @Transaction
     @Query(
         "SELECT id, type, category, description, location, createdAtMillis, updatedAtMillis, " +
                 "changeNote, ownerEmail, isVerified, photoAttachment, iconType, syncStatus, secretMarks " +
@@ -263,6 +262,9 @@ interface LostItemDao {
 
     @Query("DELETE FROM chat_messages WHERE itemId = :itemId")
     suspend fun deleteMessagesForItem(itemId: String)
+
+    @Query("DELETE FROM lost_items WHERE LOWER(ownerEmail) != LOWER(:activeUserEmail) AND syncStatus = 'SYNCED'")
+    suspend fun deleteCachedPublicItems(activeUserEmail: String)
 
     @Query("DELETE FROM lost_items")
     suspend fun deleteAllItems()
@@ -374,6 +376,7 @@ interface LostItemsLocalDataSource {
     suspend fun upsertMessage(message: ChatMessageEntity)
     suspend fun updateMessageSyncStatus(messageId: String, status: SyncStatus, timestampMillis: Long)
     suspend fun deleteItemWithMessages(itemId: String)
+    suspend fun clearPublicFeedCache(activeUserEmail: String)
     suspend fun clearAllCache()
     suspend fun saveServerSnapshotInTransaction(
         items: List<LostItemEntity>,
@@ -381,7 +384,7 @@ interface LostItemsLocalDataSource {
     )
 }
 
-class RoomLostItemsLocalDataSource(
+class RoomLostItemsLocalDataSource @Inject constructor(
     private val dao: LostItemDao
 ) : LostItemsLocalDataSource {
     override fun observeAllItems(): Flow<List<LostItemEntity>> =
@@ -427,6 +430,10 @@ class RoomLostItemsLocalDataSource(
 
     override suspend fun deleteItemWithMessages(itemId: String) {
         dao.deleteItemWithMessagesTransaction(itemId)
+    }
+
+    override suspend fun clearPublicFeedCache(activeUserEmail: String) {
+        dao.deleteCachedPublicItems(activeUserEmail)
     }
 
     override suspend fun clearAllCache() {

@@ -1,10 +1,19 @@
 package com.findme
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,19 +21,33 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.SupportAgent
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -36,6 +59,12 @@ fun AuthScreen(
     initialEmail: String = "nz.vitro@gmail.com",
     initialName: String = "Анастасия Зотова",
     initialNickname: String = "nz_vitro",
+    appealMessages: List<ChatMessage> = emptyList(),
+    onSendAppealMessage: (bannedEmail: String, senderName: String, text: String) -> Unit = { _, _, _ -> },
+    onVerifyPassword: (email: String, password: String) -> Boolean = { _, _ -> true },
+    onResetPassword: (email: String, newPassword: String) -> Boolean = { _, _ -> true },
+    isAccountBanned: (email: String) -> Boolean = { false },
+    onUnbanByModerator: (email: String) -> Unit = {},
     onAuthSuccess: (fullName: String, nickname: String, email: String, token: String) -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier
@@ -45,6 +74,95 @@ fun AuthScreen(
     var password by rememberSaveable { mutableStateOf("findme2026") }
     var fullName by rememberSaveable { mutableStateOf(initialName) }
     var nickname by rememberSaveable { mutableStateOf(initialNickname) }
+
+    var passwordErrorVisible by rememberSaveable { mutableStateOf(false) }
+    var bannedScreenEmail by rememberSaveable { mutableStateOf<String?>(null) }
+    var showSupportChat by rememberSaveable { mutableStateOf(false) }
+    var showResetDialog by rememberSaveable { mutableStateOf(false) }
+    var resetCode by rememberSaveable { mutableStateOf("2026") }
+    var newResetPassword by rememberSaveable { mutableStateOf("") }
+    var resetSuccessBanner by rememberSaveable { mutableStateOf(false) }
+
+    if (showResetDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetDialog = false },
+            title = { Text(stringResource(R.string.auth_reset_dialog_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(AppDimens.paddingSmall)) {
+                    Text(
+                        text = stringResource(
+                            R.string.auth_reset_dialog_desc,
+                            email.ifBlank { initialEmail }
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    OutlinedTextField(
+                        value = resetCode,
+                        onValueChange = { resetCode = it },
+                        label = { Text(stringResource(R.string.auth_reset_code_label)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = newResetPassword,
+                        onValueChange = { newResetPassword = it },
+                        label = { Text(stringResource(R.string.auth_reset_new_password_label)) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = resetCode.isNotBlank() && newResetPassword.length >= 4,
+                    onClick = {
+                        val targetEmail = email.trim().ifEmpty { initialEmail }
+                        if (onResetPassword(targetEmail, newResetPassword)) {
+                            password = newResetPassword
+                            passwordErrorVisible = false
+                            resetSuccessBanner = true
+                            showResetDialog = false
+                        }
+                    }
+                ) {
+                    Text(stringResource(R.string.action_save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+
+    val activeBannedEmail = bannedScreenEmail
+    if (activeBannedEmail != null) {
+        BannedAccountAppealCard(
+            bannedEmail = activeBannedEmail,
+            bannedUserName = fullName.ifBlank { activeBannedEmail.substringBefore("@") },
+            showSupportChat = showSupportChat,
+            appealMessages = appealMessages,
+            onOpenSupportChat = { showSupportChat = true },
+            onSendAppealMessage = { text ->
+                onSendAppealMessage(
+                    activeBannedEmail,
+                    fullName.ifBlank { activeBannedEmail.substringBefore("@") },
+                    text
+                )
+            },
+            onSwitchAccount = {
+                bannedScreenEmail = null
+                showSupportChat = false
+            },
+            modifier = modifier
+        )
+        return
+    }
 
     val canSubmit = email.isNotBlank() && password.length >= 4 &&
             (!isRegisterMode || fullName.isNotBlank())
@@ -88,15 +206,38 @@ fun AuthScreen(
         ) {
             FilterChip(
                 selected = !isRegisterMode,
-                onClick = { isRegisterMode = false },
+                onClick = {
+                    isRegisterMode = false
+                    passwordErrorVisible = false
+                },
                 label = { Text(stringResource(R.string.auth_tab_login)) }
             )
 
             FilterChip(
                 selected = isRegisterMode,
-                onClick = { isRegisterMode = true },
+                onClick = {
+                    isRegisterMode = true
+                    passwordErrorVisible = false
+                },
                 label = { Text(stringResource(R.string.auth_tab_register)) }
             )
+        }
+
+        if (resetSuccessBanner) {
+            Card(
+                shape = RoundedCornerShape(AppDimens.radiusMedium),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = stringResource(R.string.auth_password_reset_done),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(AppDimens.paddingBannerIcon)
+                )
+            }
         }
 
         Card(
@@ -131,7 +272,10 @@ fun AuthScreen(
 
                 OutlinedTextField(
                     value = email,
-                    onValueChange = { email = it },
+                    onValueChange = {
+                        email = it
+                        passwordErrorVisible = false
+                    },
                     label = { Text(stringResource(R.string.profile_field_email)) },
                     leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) },
                     singleLine = true,
@@ -141,31 +285,61 @@ fun AuthScreen(
 
                 OutlinedTextField(
                     value = password,
-                    onValueChange = { password = it },
+                    onValueChange = {
+                        password = it
+                        passwordErrorVisible = false
+                    },
                     label = { Text(stringResource(R.string.auth_field_password)) },
                     leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
                     visualTransformation = PasswordVisualTransformation(),
+                    isError = passwordErrorVisible,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(AppDimens.radiusMedium)
                 )
 
+                if (passwordErrorVisible) {
+                    Text(
+                        text = stringResource(R.string.auth_error_wrong_password),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+
+                TextButton(
+                    onClick = { showResetDialog = true },
+                    modifier = Modifier.align(Alignment.End)
+                ) {
+                    Text(stringResource(R.string.auth_forgot_password))
+                }
+
                 Button(
                     onClick = {
                         val trimmedEmail = email.trim()
-                        val resolvedName = if (isRegisterMode) {
-                            fullName.trim()
-                        } else if (trimmedEmail.equals("a.smirnov@mephi.ru", ignoreCase = true)) {
-                            "Алексей Смирнов"
-                        } else {
-                            "Анастасия Зотова"
+                        if (isAccountBanned(trimmedEmail)) {
+                            bannedScreenEmail = trimmedEmail
+                            return@Button
                         }
-                        val resolvedNick = if (isRegisterMode) {
-                            nickname.trim().ifEmpty { trimmedEmail.substringBefore("@") }
-                        } else if (trimmedEmail.equals("a.smirnov@mephi.ru", ignoreCase = true)) {
-                            "sherlock_mephi"
-                        } else {
-                            "nz_vitro"
+                        if (!isRegisterMode && !onVerifyPassword(trimmedEmail, password)) {
+                            passwordErrorVisible = true
+                            return@Button
+                        }
+                        if (isRegisterMode) {
+                            onResetPassword(trimmedEmail, password)
+                        }
+                        val resolvedName = when {
+                            isRegisterMode -> fullName.trim()
+                            trimmedEmail.equals("a.smirnov@mephi.ru", ignoreCase = true) -> "Алексей Смирнов"
+                            trimmedEmail.equals("moderator@findme.ru", ignoreCase = true) -> "Модератор Безопасности"
+                            trimmedEmail.equals("fraud_suspect@mephi.ru", ignoreCase = true) -> "Игорь Власов"
+                            else -> "Анастасия Зотова"
+                        }
+                        val resolvedNick = when {
+                            isRegisterMode -> nickname.trim().ifEmpty { trimmedEmail.substringBefore("@") }
+                            trimmedEmail.equals("a.smirnov@mephi.ru", ignoreCase = true) -> "sherlock_mephi"
+                            trimmedEmail.equals("moderator@findme.ru", ignoreCase = true) -> "moderator_support"
+                            trimmedEmail.equals("fraud_suspect@mephi.ru", ignoreCase = true) -> "igor_vlasov"
+                            else -> "nz_vitro"
                         }
                         val token = "token_${resolvedNick}_${System.currentTimeMillis()}"
                         onAuthSuccess(resolvedName, resolvedNick, trimmedEmail, token)
@@ -213,6 +387,7 @@ fun AuthScreen(
                             fullName = "Анастасия Зотова"
                             nickname = "nz_vitro"
                             password = "findme2026"
+                            passwordErrorVisible = false
                         },
                         modifier = Modifier.weight(1f)
                     ) {
@@ -225,10 +400,53 @@ fun AuthScreen(
                             fullName = "Алексей Смирнов"
                             nickname = "sherlock_mephi"
                             password = "findme2026"
+                            passwordErrorVisible = false
                         },
                         modifier = Modifier.weight(1f)
                     ) {
                         Text("sherlock_mephi")
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(AppDimens.paddingSmall)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            email = "moderator@findme.ru"
+                            fullName = "Модератор Безопасности"
+                            nickname = "moderator_support"
+                            password = "findme2026"
+                            passwordErrorVisible = false
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(stringResource(R.string.auth_demo_moderator))
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            email = "fraud_suspect@mephi.ru"
+                            fullName = "Игорь Власов"
+                            nickname = "igor_vlasov"
+                            password = "findme2026"
+                            passwordErrorVisible = false
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(stringResource(R.string.auth_demo_banned))
+                    }
+                }
+
+                if (initialEmail.equals("moderator@findme.ru", ignoreCase = true) &&
+                    isAccountBanned("fraud_suspect@mephi.ru")
+                ) {
+                    Button(
+                        onClick = { onUnbanByModerator("fraud_suspect@mephi.ru") },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(stringResource(R.string.moderator_action_unban))
                     }
                 }
             }
@@ -237,225 +455,202 @@ fun AuthScreen(
 }
 
 @Composable
-fun ChatScreen(
-    item: LostItem?,
-    currentUserName: String,
-    currentUserEmail: String,
-    messages: List<ChatMessage>,
-    onSendMessage: (String) -> Unit,
-    onRetryMessage: (String) -> Unit = {},
-    onBackClick: () -> Unit,
+private fun BannedAccountAppealCard(
+    bannedEmail: String,
+    bannedUserName: String,
+    showSupportChat: Boolean,
+    appealMessages: List<ChatMessage>,
+    onOpenSupportChat: () -> Unit,
+    onSendAppealMessage: (String) -> Unit,
+    onSwitchAccount: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var draftText by rememberSaveable { mutableStateOf("") }
-    var ownSendTrigger by remember { mutableIntStateOf(0) }
-    val chatListState = rememberLazyListState()
+    var appealDraft by rememberSaveable { mutableStateOf("") }
 
-    LaunchedEffect(ownSendTrigger, messages.size) {
-        if (ownSendTrigger > 0 && messages.isNotEmpty()) {
-            val lastMessage = messages.last()
-            if (lastMessage.senderEmail.equals(currentUserEmail, ignoreCase = true)) {
-                chatListState.animateScrollToItem(messages.lastIndex)
-            }
-        }
-    }
-
-    Column(
+    Card(
         modifier = modifier
             .fillMaxSize()
             .imePadding()
-            .padding(AppDimens.paddingMedium)
+            .padding(AppDimens.paddingMedium),
+        shape = RoundedCornerShape(AppDimens.radiusLarge),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.08f)
+        )
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBackClick) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.cd_back),
-                    tint = MaterialTheme.colorScheme.onSurface
-                )
-            }
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = item?.category ?: stringResource(R.string.chat_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.semantics { heading() }
-                )
-
-                Text(
-                    text = stringResource(R.string.chat_blind_search_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(AppDimens.paddingSmall))
-
-        Card(
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
-            ),
-            shape = RoundedCornerShape(AppDimens.radiusMedium),
-            modifier = Modifier.fillMaxWidth()
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(AppDimens.paddingMedium),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(
-                modifier = Modifier.padding(AppDimens.paddingBannerIcon),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    imageVector = Icons.Default.Security,
+                    imageVector = Icons.Default.Gavel,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
+                    modifier = Modifier.size(AppDimens.iconTouchTarget),
+                    tint = MaterialTheme.colorScheme.error
                 )
 
                 Spacer(modifier = Modifier.width(AppDimens.paddingSmall))
 
-                Text(
-                    text = stringResource(R.string.chat_security_notice),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.auth_banned_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    Text(
+                        text = bannedUserName,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
             }
-        }
 
-        Spacer(modifier = Modifier.height(AppDimens.paddingSmall))
+            Spacer(modifier = Modifier.height(AppDimens.paddingSmall))
 
-        LazyColumn(
-            state = chatListState,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(AppDimens.paddingSmall)
-        ) {
-            items(messages, key = { it.id }) { msg ->
-                val isOwn = msg.senderEmail.equals(currentUserEmail, ignoreCase = true)
-                Row(
+            Text(
+                text = stringResource(R.string.auth_banned_desc),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(AppDimens.paddingMedium))
+
+            if (!showSupportChat) {
+                Spacer(modifier = Modifier.weight(1f))
+
+                Button(
+                    onClick = onOpenSupportChat,
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = if (isOwn) Arrangement.End else Arrangement.Start
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary
+                    )
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(AppDimens.radiusLarge),
-                        color = when {
-                            !msg.isDelivered -> MaterialTheme.colorScheme.error.copy(alpha = 0.14f)
-                            isOwn -> MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-                            else -> MaterialTheme.colorScheme.surfaceVariant
-                        },
+                    Icon(
+                        imageVector = Icons.Default.SupportAgent,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.background
+                    )
+
+                    Spacer(modifier = Modifier.width(AppDimens.paddingSmall))
+
+                    Text(
+                        text = stringResource(R.string.auth_action_contact_support),
+                        color = MaterialTheme.colorScheme.background
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(AppDimens.paddingSmall))
+            } else {
+                Surface(
+                    shape = RoundedCornerShape(AppDimens.radiusMedium),
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) {
+                    Column(
                         modifier = Modifier
-                            .widthIn(max = AppDimens.skeletonWidthLong * 2)
-                            .clip(RoundedCornerShape(AppDimens.radiusLarge))
-                            .clickable(enabled = !msg.isDelivered) {
-                                onRetryMessage(msg.id)
-                            }
+                            .fillMaxSize()
+                            .padding(AppDimens.paddingSmall)
                     ) {
-                        Column(modifier = Modifier.padding(AppDimens.paddingBannerIcon)) {
-                            Text(
-                                text = msg.senderName,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (!msg.isDelivered) {
-                                    MaterialTheme.colorScheme.error
-                                } else {
-                                    MaterialTheme.colorScheme.primary
-                                }
-                            )
-
-                            Spacer(modifier = Modifier.height(AppDimens.radiusSmall))
-
-                            Text(
-                                text = msg.text,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-
-                            Spacer(modifier = Modifier.height(AppDimens.radiusSmall))
-
-                            if (msg.isDelivered) {
+                        LazyColumn(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(AppDimens.paddingSmall)
+                        ) {
+                            items(appealMessages, key = { it.id }) { msg ->
+                                val isMine = msg.senderEmail.equals(bannedEmail, ignoreCase = true)
                                 Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(AppDimens.radiusSmall)
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start
                                 ) {
-                                    Text(
-                                        text = formatMillisToUserTime(msg.timestampMillis),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(AppDimens.radiusLarge),
+                                        color = if (isMine) {
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceVariant
+                                        },
+                                        modifier = Modifier.widthIn(max = AppDimens.skeletonWidthLong * 2)
+                                    ) {
+                                        Column(modifier = Modifier.padding(AppDimens.paddingBannerIcon)) {
+                                            Text(
+                                                text = msg.senderName,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
 
-                                    if (isOwn) {
-                                        Icon(
-                                            imageVector = Icons.Default.Check,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(AppDimens.iconSmall),
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
+                                            Spacer(modifier = Modifier.height(AppDimens.radiusSmall))
+
+                                            Text(
+                                                text = msg.text,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+
+                                            Spacer(modifier = Modifier.height(AppDimens.radiusSmall))
+
+                                            Text(
+                                                text = formatMillisToUserTime(msg.timestampMillis),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
                                     }
                                 }
-                            } else {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(AppDimens.radiusSmall)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.ErrorOutline,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(AppDimens.iconSmall),
-                                        tint = MaterialTheme.colorScheme.error
-                                    )
+                            }
+                        }
 
-                                    Text(
-                                        text = stringResource(R.string.chat_not_sent_retry),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.error
-                                    )
+                        Spacer(modifier = Modifier.height(AppDimens.paddingSmall))
 
-                                    Icon(
-                                        imageVector = Icons.Default.Refresh,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(AppDimens.iconSmall),
-                                        tint = MaterialTheme.colorScheme.error
-                                    )
-                                }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(AppDimens.paddingSmall)
+                        ) {
+                            OutlinedTextField(
+                                value = appealDraft,
+                                onValueChange = { appealDraft = it },
+                                placeholder = { Text(stringResource(R.string.chat_input_placeholder)) },
+                                singleLine = true,
+                                shape = CircleShape,
+                                modifier = Modifier.weight(1f)
+                            )
+
+                            FilledIconButton(
+                                onClick = {
+                                    if (appealDraft.isNotBlank()) {
+                                        onSendAppealMessage(appealDraft)
+                                        appealDraft = ""
+                                    }
+                                },
+                                enabled = appealDraft.isNotBlank(),
+                                modifier = Modifier.size(AppDimens.iconTouchTarget)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Send,
+                                    contentDescription = stringResource(R.string.chat_send)
+                                )
                             }
                         }
                     }
                 }
+
+                Spacer(modifier = Modifier.height(AppDimens.paddingSmall))
             }
-        }
 
-        Spacer(modifier = Modifier.height(AppDimens.paddingSmall))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(AppDimens.paddingSmall)
-        ) {
-            OutlinedTextField(
-                value = draftText,
-                onValueChange = { draftText = it },
-                placeholder = { Text(stringResource(R.string.chat_input_placeholder)) },
-                singleLine = true,
-                shape = CircleShape,
-                modifier = Modifier.weight(1f)
-            )
-
-            FilledIconButton(
-                onClick = {
-                    if (draftText.isNotBlank()) {
-                        onSendMessage(draftText)
-                        draftText = ""
-                        ownSendTrigger++
-                    }
-                },
-                enabled = draftText.isNotBlank(),
-                modifier = Modifier.size(AppDimens.iconTouchTarget)
+            OutlinedButton(
+                onClick = onSwitchAccount,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Send,
-                    contentDescription = stringResource(R.string.chat_send)
-                )
+                Text(stringResource(R.string.auth_switch_account))
             }
         }
     }

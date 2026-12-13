@@ -5,38 +5,56 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material3.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
@@ -44,41 +62,39 @@ import androidx.compose.material3.adaptive.navigation.BackNavigationBehavior
 import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
 import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import com.findme.feature.search.ui.BlindSearchMatchRouteCard
 import com.findme.ui.theme.AppDimens
 import com.findme.ui.theme.FindMeTheme
 
@@ -95,6 +111,8 @@ private fun resolvePeerDisplayName(peerEmail: String, fallbackName: String?): St
     return when {
         cleanEmail == "nz.vitro@gmail.com" -> "Анастасия Зотова (@nz_vitro)"
         cleanEmail == "a.smirnov@mephi.ru" -> "Алексей Смирнов (@sherlock_mephi)"
+        cleanEmail == "moderator@findme.ru" -> "Модератор (@moderator_support)"
+        cleanEmail == "fraud_suspect@mephi.ru" -> "Игорь Власов (@igor_vlasov)"
         !fallbackName.isNullOrBlank() -> "$fallbackName (@${cleanEmail.substringBefore("@")})"
         else -> "@${cleanEmail.substringBefore("@")}"
     }
@@ -108,12 +126,14 @@ fun MainScreenContainer(
     deepLinkEventId: Int = 0,
     onShareItem: (LostItem) -> Unit,
     onOpenLanguageSettings: () -> Unit,
-    viewModel: MainViewModel = viewModel()
+    viewModel: MainViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val allRepoItems by LostItemsRepository.allItems.collectAsStateWithLifecycle()
-    val allChatMessages by LostItemsRepository.chatMessages.collectAsStateWithLifecycle()
-    val itemsWithMessages by LostItemsRepository.itemsWithMessages.collectAsStateWithLifecycle()
+    val allRepoItems by viewModel.catalogItems.collectAsStateWithLifecycle()
+    val allChatMessages by viewModel.chatMessages.collectAsStateWithLifecycle()
+    val chatThreadSummaries by viewModel.chatThreads.collectAsStateWithLifecycle()
+    val dealStages by viewModel.dealStages.collectAsStateWithLifecycle()
+    val backgroundTaskStatus by viewModel.backgroundTaskStatus.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
     val context = LocalContext.current
@@ -123,7 +143,7 @@ fun MainScreenContainer(
         .collectAsStateWithLifecycle(initialValue = connectivityObserver.isCurrentlyConnected())
 
     LaunchedEffect(isNetworkAvailable) {
-        LostItemsRepository.setOnlineStatus(isNetworkAvailable)
+        viewModel.setOnlineStatus(isNetworkAvailable)
     }
 
     val foldInfo = rememberFoldUiInfo(context.findActivity())
@@ -193,6 +213,11 @@ fun MainScreenContainer(
         UserMessage.ProfileSaved -> stringResource(R.string.toast_profile_saved)
         UserMessage.SyncFailedUsingCache -> stringResource(R.string.toast_sync_failed_using_cache)
         UserMessage.CacheCleared -> stringResource(R.string.toast_cache_cleared)
+        UserMessage.DealProposedWaitingPeer -> stringResource(R.string.toast_deal_proposed)
+        UserMessage.DealCompletedAndArchived -> stringResource(R.string.toast_deal_completed)
+        UserMessage.ComplaintSubmitted -> stringResource(R.string.toast_complaint_submitted)
+        UserMessage.ComplaintTriggeredBan -> stringResource(R.string.toast_complaint_banned)
+        UserMessage.AccountUnbannedByModerator -> stringResource(R.string.toast_moderator_unbanned)
         null -> null
     }
 
@@ -228,22 +253,38 @@ fun MainScreenContainer(
     ) {
         if (showChatsDialog) {
             val activeUserEmail = uiState.profile.email
-            val chatThreads = remember(itemsWithMessages, allChatMessages, activeUserEmail) {
-                itemsWithMessages
-                    .distinctBy { it.item.id }
+            val isModerator = activeUserEmail.equals("moderator@findme.ru", ignoreCase = true)
+            val chatThreads = remember(chatThreadSummaries, allChatMessages, activeUserEmail, isModerator) {
+                chatThreadSummaries
+                    .distinctBy { it.itemId }
                     .mapNotNull { relation ->
                         val sortedMsgs = relation.messages.sortedBy { it.timestampMillis }
                         val lastMsg = sortedMsgs.lastOrNull() ?: return@mapNotNull null
-                        val isOwner = relation.item.ownerEmail.equals(activeUserEmail, ignoreCase = true)
-                        val hasMyMessages = sortedMsgs.any {
-                            it.senderEmail.equals(activeUserEmail, ignoreCase = true)
-                        }
-                        if (!isOwner && !hasMyMessages) return@mapNotNull null
 
+                        if (isModerator) {
+                            if (!relation.isSupportAppeal && !relation.isReportedToModerator) {
+                                return@mapNotNull null
+                            }
+                        } else {
+                            if (relation.isSupportAppeal) {
+                                return@mapNotNull null
+                            }
+                            if (relation.item.dealStage == DealStage.ARCHIVED_374FZ) {
+                                return@mapNotNull null
+                            }
+                            val isOwner = relation.item.ownerEmail.equals(activeUserEmail, ignoreCase = true)
+                            val hasMyMessages = sortedMsgs.any {
+                                it.senderEmail.equals(activeUserEmail, ignoreCase = true)
+                            }
+                            if (!isOwner && !hasMyMessages) return@mapNotNull null
+                        }
+
+                        val isOwner = relation.item.ownerEmail.equals(activeUserEmail, ignoreCase = true)
                         val peerMsg = sortedMsgs.lastOrNull {
                             !it.senderEmail.equals(activeUserEmail, ignoreCase = true)
                         }
                         val peerEmail = when {
+                            relation.isSupportAppeal -> "fraud_suspect@mephi.ru"
                             peerMsg != null -> peerMsg.senderEmail
                             !isOwner -> relation.item.ownerEmail
                             activeUserEmail.equals("a.smirnov@mephi.ru", ignoreCase = true) -> "nz.vitro@gmail.com"
@@ -257,7 +298,7 @@ fun MainScreenContainer(
                         }
 
                         ChatThreadUiModel(
-                            itemId = relation.item.id,
+                            itemId = relation.itemId,
                             peerDisplayName = peerDisplay,
                             itemTitleAndLocation = "${relation.item.category} • ${relation.item.location}",
                             lastMessagePreview = "$lastSenderPrefix${lastMsg.text}",
@@ -407,7 +448,7 @@ fun MainScreenContainer(
                             RoleSelectionScreen(
                                 trustRating = uiState.profile.trustRating,
                                 onRoleSelected = { selectedRole ->
-                                    LostItemsRepository.setOnlineStatus(connectivityObserver.isCurrentlyConnected())
+                                    viewModel.setOnlineStatus(connectivityObserver.isCurrentlyConnected())
                                     viewModel.onAction(MainAction.SelectRole(selectedRole))
                                     if (backStack.lastOrNull() != FeedListRoute) {
                                         backStack.add(FeedListRoute)
@@ -428,11 +469,40 @@ fun MainScreenContainer(
                                 }
                             )
                         ) {
+                            val matchTitle = stringResource(R.string.feature_match_banner_title)
+                            val matchSubTemplate = stringResource(R.string.feature_match_banner_subtitle)
+
                             FeedListPane(
                                 state = uiState,
                                 bottomInset = bottomInset,
                                 showBottomBar = showFeedBottomControls,
                                 showFabInsidePane = !isMultiPane,
+                                matchBannerSlot = {
+                                    BlindSearchMatchRouteCard(
+                                        titleText = matchTitle,
+                                        subtitleFormat = { area, count ->
+                                            String.format(matchSubTemplate, area, count)
+                                        },
+                                        cardRadius = AppDimens.radiusMedium,
+                                        contentPadding = AppDimens.paddingBannerIcon,
+                                        smallSpacing = AppDimens.paddingSmall,
+                                        onMatchClick = { matchedItem ->
+                                            isSearchFocused = false
+                                            focusManager.clearFocus()
+                                            keyboardController?.hide()
+                                            viewModel.onAction(
+                                                MainAction.SetActiveItem(
+                                                    matchedItem.type.pathSegment,
+                                                    matchedItem.id
+                                                )
+                                            )
+                                            backStack.selectItemInPane(
+                                                matchedItem.type.pathSegment,
+                                                matchedItem.id
+                                            )
+                                        }
+                                    )
+                                },
                                 onSearchFocusChanged = { focused ->
                                     isSearchFocused = focused
                                 },
@@ -443,7 +513,7 @@ fun MainScreenContainer(
                                             focusManager.clearFocus()
                                             keyboardController?.hide()
                                             if (uiState.isMyReportsTab) {
-                                                LostItemsRepository.setOnlineStatus(connectivityObserver.isCurrentlyConnected())
+                                                viewModel.setOnlineStatus(connectivityObserver.isCurrentlyConnected())
                                                 viewModel.onAction(MainAction.SetMyReportsTab(false))
                                             } else {
                                                 viewModel.onAction(MainAction.NavigateBackToRoles)
@@ -468,7 +538,7 @@ fun MainScreenContainer(
                                         is MainAction.SetMyReportsTab,
                                         is MainAction.SelectCategory,
                                         is MainAction.ChangeSortOrder -> {
-                                            LostItemsRepository.setOnlineStatus(connectivityObserver.isCurrentlyConnected())
+                                            viewModel.setOnlineStatus(connectivityObserver.isCurrentlyConnected())
                                             viewModel.onAction(action)
                                         }
                                         else -> viewModel.onAction(action)
@@ -530,7 +600,7 @@ fun MainScreenContainer(
                         ) { route ->
                             val isMetadataAvailable = (uiState.feedState as? FeedState.Content)?.isMetadataAvailable ?: true
                             val item = remember(route.typeSegment, route.itemId, allRepoItems, isMetadataAvailable) {
-                                LostItemsRepository.getItemByLink(route.typeSegment, route.itemId)
+                                viewModel.getItemByLink(route.typeSegment, route.itemId)
                                     ?.let { if (isMetadataAvailable) it else it.copy(isVerified = false) }
                             }
                             if (item != null) {
@@ -578,7 +648,7 @@ fun MainScreenContainer(
                                 defaultTypeSegment = route.defaultTypeSegment,
                                 foldPosture = foldInfo.posture,
                                 onSaved = { savedItem ->
-                                    LostItemsRepository.setOnlineStatus(connectivityObserver.isCurrentlyConnected())
+                                    viewModel.setOnlineStatus(connectivityObserver.isCurrentlyConnected())
                                     viewModel.onAction(MainAction.NotifyReportSaved)
                                     viewModel.onAction(MainAction.SetActiveItem(savedItem.type.pathSegment, savedItem.id))
                                     backStack.removeLastOrNull()
@@ -594,30 +664,38 @@ fun MainScreenContainer(
                         entry<ChatRoute>(
                             metadata = ListDetailSceneStrategy.extraPane(sceneKey = "findme_catalog")
                         ) { route ->
-                            val item = remember(route.itemId, allRepoItems) {
-                                LostItemsRepository.getItemById(route.itemId)
+                            val item = remember(route.itemId, allRepoItems, dealStages) {
+                                viewModel.getItemById(route.itemId)
                             }
                             val itemMessages = remember(route.itemId, allChatMessages) {
                                 allChatMessages
                                     .filter { it.itemId == route.itemId }
                                     .sortedBy { it.timestampMillis }
                             }
+                            val currentStage = dealStages[route.itemId] ?: item?.dealStage ?: DealStage.ACTIVE
                             ChatScreen(
                                 item = item,
                                 currentUserName = uiState.profile.fullName,
                                 currentUserEmail = uiState.profile.email,
                                 messages = itemMessages,
+                                dealStage = currentStage,
                                 onSendMessage = { text ->
-                                    LostItemsRepository.setOnlineStatus(connectivityObserver.isCurrentlyConnected())
-                                    LostItemsRepository.sendChatMessage(
+                                    viewModel.setOnlineStatus(connectivityObserver.isCurrentlyConnected())
+                                    viewModel.sendChatMessage(
                                         itemId = route.itemId,
                                         senderName = uiState.profile.fullName,
                                         text = text
                                     )
                                 },
                                 onRetryMessage = { messageId ->
-                                    LostItemsRepository.setOnlineStatus(connectivityObserver.isCurrentlyConnected())
-                                    LostItemsRepository.retryChatMessage(messageId)
+                                    viewModel.setOnlineStatus(connectivityObserver.isCurrentlyConnected())
+                                    viewModel.retryChatMessage(messageId)
+                                },
+                                onProposeOrConfirmDeal = {
+                                    viewModel.onAction(MainAction.ProposeOrConfirmDeal(route.itemId))
+                                },
+                                onReportUser = {
+                                    viewModel.onAction(MainAction.SubmitComplaint(route.itemId))
                                 },
                                 onBackClick = {
                                     if (backStack.size > 1) backStack.removeLastOrNull()
@@ -627,12 +705,28 @@ fun MainScreenContainer(
                         }
 
                         entry<AuthRoute> {
+                            val appealMessages = remember(allChatMessages) {
+                                allChatMessages
+                                    .filter { it.itemId == LostItemsRepository.SUPPORT_APPEAL_ITEM_ID }
+                                    .sortedBy { it.timestampMillis }
+                            }
                             AuthScreen(
                                 initialEmail = uiState.profile.email,
                                 initialName = uiState.profile.fullName,
                                 initialNickname = uiState.profile.nickname,
+                                appealMessages = appealMessages,
+                                onSendAppealMessage = { bannedEmail, senderName, text ->
+                                    viewModel.setOnlineStatus(connectivityObserver.isCurrentlyConnected())
+                                    viewModel.sendSupportAppealMessage(bannedEmail, senderName, text)
+                                },
+                                onVerifyPassword = viewModel::verifyLoginPassword,
+                                onResetPassword = viewModel::resetPasswordByEmail,
+                                isAccountBanned = viewModel::isAccountBanned,
+                                onUnbanByModerator = { targetEmail ->
+                                    viewModel.onAction(MainAction.ModeratorSetBan(targetEmail, false))
+                                },
                                 onAuthSuccess = { fullName, nickname, email, token ->
-                                    LostItemsRepository.setOnlineStatus(connectivityObserver.isCurrentlyConnected())
+                                    viewModel.setOnlineStatus(connectivityObserver.isCurrentlyConnected())
                                     viewModel.onAction(
                                         MainAction.CompleteAuth(
                                             fullName = fullName,
@@ -677,13 +771,14 @@ fun MainScreenContainer(
                         entry<SettingsRoute> {
                             SettingsScreen(
                                 settings = uiState.settings,
+                                persistedTask = backgroundTaskStatus,
                                 onAction = { action ->
                                     when (action) {
                                         MainAction.CloseSettings -> {
                                             if (backStack.size > 1) backStack.removeLastOrNull()
                                         }
                                         MainAction.ClearLocalCache -> {
-                                            LostItemsRepository.setOnlineStatus(connectivityObserver.isCurrentlyConnected())
+                                            viewModel.setOnlineStatus(connectivityObserver.isCurrentlyConnected())
                                             viewModel.onAction(MainAction.ClearLocalCache)
                                         }
                                         else -> viewModel.onAction(action)
@@ -735,159 +830,6 @@ fun MainScreenContainer(
     }
 }
 
-@Composable
-private fun FloatingOvalBottomBar(
-    isMyReportsTab: Boolean,
-    onSelectFeedTab: () -> Unit,
-    onSelectMyReportsTab: () -> Unit,
-    onNotificationsClick: () -> Unit,
-    onProfileClick: () -> Unit,
-    onSettingsClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        tonalElevation = AppDimens.paddingSmall,
-        shadowElevation = AppDimens.paddingSmall
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = AppDimens.paddingSmall, vertical = AppDimens.radiusSmall),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OvalBarItem(
-                icon = Icons.AutoMirrored.Filled.List,
-                label = stringResource(R.string.nav_feed),
-                selected = !isMyReportsTab,
-                onClick = onSelectFeedTab,
-                modifier = Modifier.weight(1f)
-            )
-
-            OvalBarItem(
-                icon = Icons.AutoMirrored.Filled.Assignment,
-                label = stringResource(R.string.nav_my_reports),
-                selected = isMyReportsTab,
-                onClick = onSelectMyReportsTab,
-                modifier = Modifier.weight(1f)
-            )
-
-            OvalBarItem(
-                icon = Icons.Default.Notifications,
-                label = stringResource(R.string.nav_notifications),
-                selected = false,
-                onClick = onNotificationsClick,
-                modifier = Modifier.weight(1f)
-            )
-
-            OvalBarItem(
-                icon = Icons.Default.Person,
-                label = stringResource(R.string.nav_profile),
-                selected = false,
-                onClick = onProfileClick,
-                modifier = Modifier.weight(1f)
-            )
-
-            OvalBarItem(
-                icon = Icons.Default.Settings,
-                label = stringResource(R.string.nav_settings),
-                selected = false,
-                onClick = onSettingsClick,
-                modifier = Modifier.weight(1f)
-            )
-        }
-    }
-}
-
-@Composable
-private fun OvalBarItem(
-    icon: ImageVector,
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val containerColor = if (selected) {
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-    } else {
-        Color.Transparent
-    }
-    val contentColor = if (selected) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
-
-    Column(
-        modifier = modifier
-            .clip(CircleShape)
-            .background(containerColor)
-            .clickable(onClick = onClick)
-            .semantics(mergeDescendants = true) { role = Role.Tab }
-            .padding(vertical = AppDimens.radiusSmall, horizontal = AppDimens.radiusSmall),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = contentColor,
-            modifier = Modifier.size(AppDimens.iconSmall)
-        )
-
-        Spacer(modifier = Modifier.height(AppDimens.radiusSmall))
-
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = contentColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@Composable
-private fun DetailPlaceholderPane() {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(AppDimens.paddingLarge),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
-                imageVector = Icons.Default.TouchApp,
-                contentDescription = null,
-                modifier = Modifier.size(AppDimens.iconEmptyState),
-                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
-            )
-
-            Spacer(modifier = Modifier.height(AppDimens.paddingMedium))
-
-            Text(
-                text = stringResource(R.string.detail_select_placeholder),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-        }
-    }
-}
-
-@Composable
-fun networkErrorToUserText(error: NetworkError): String = when (error) {
-    NetworkError.Unauthorized -> stringResource(R.string.error_unauthorized)
-    NetworkError.NotFound -> stringResource(R.string.error_not_found)
-    is NetworkError.Conflict -> stringResource(R.string.error_conflict)
-    is NetworkError.RateLimited -> stringResource(R.string.error_rate_limited)
-    NetworkError.Unavailable -> stringResource(R.string.error_network)
-    NetworkError.InvalidData -> stringResource(R.string.error_invalid_data)
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FeedListPane(
@@ -899,6 +841,7 @@ fun FeedListPane(
     bottomInset: Dp = AppDimens.radiusSmall,
     showBottomBar: Boolean = true,
     showFabInsidePane: Boolean = true,
+    matchBannerSlot: @Composable () -> Unit = {},
     onSearchFocusChanged: (Boolean) -> Unit = {},
     onCreateClick: () -> Unit = {},
     onOpenProfile: () -> Unit = {},
@@ -1030,6 +973,12 @@ fun FeedListPane(
                         onSearchFocusChanged(focused)
                     }
                 )
+            }
+
+            if (!state.isMyReportsTab) {
+                item {
+                    matchBannerSlot()
+                }
             }
 
             when (val feed = state.feedState) {
@@ -1286,309 +1235,6 @@ fun FeedListPane(
             }
         }
     }
-}
-
-@Composable
-private fun OfflineCacheBanner(
-    isFromOfflineCache: Boolean,
-    lastSyncMillis: Long,
-    onRefreshClick: () -> Unit
-) {
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.12f)
-        ),
-        shape = RoundedCornerShape(AppDimens.radiusMedium),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(AppDimens.paddingBannerIcon),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = Icons.Default.CloudOff,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.error
-            )
-
-            Spacer(modifier = Modifier.width(AppDimens.paddingSmall))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (isFromOfflineCache) {
-                        stringResource(R.string.cache_offline_banner_title)
-                    } else {
-                        stringResource(R.string.cache_stale_banner_title)
-                    },
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-
-                if (lastSyncMillis > 0L) {
-                    Text(
-                        text = stringResource(
-                            R.string.cache_last_sync_subtitle,
-                            formatMillisToUserTime(lastSyncMillis)
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            IconButton(onClick = onRefreshClick) {
-                Icon(
-                    imageVector = Icons.Default.Refresh,
-                    contentDescription = stringResource(R.string.action_retry),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun SearchInputCapsule(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    onSearchFocusChanged: (Boolean) -> Unit = {}
-) {
-    var allowSearchFocus by remember { mutableStateOf(false) }
-    val focusRequester = remember { FocusRequester() }
-    val focusManager = LocalFocusManager.current
-
-    LaunchedEffect(allowSearchFocus) {
-        if (allowSearchFocus) {
-            focusRequester.requestFocus()
-        }
-    }
-
-    Box(modifier = modifier.fillMaxWidth()) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = onQueryChange,
-            modifier = Modifier
-                .fillMaxWidth()
-                .focusRequester(focusRequester)
-                .focusProperties { canFocus = allowSearchFocus }
-                .onFocusChanged { focusState ->
-                    onSearchFocusChanged(focusState.isFocused)
-                    if (!focusState.isFocused) {
-                        allowSearchFocus = false
-                    }
-                },
-            singleLine = true,
-            shape = CircleShape,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(
-                onSearch = {
-                    allowSearchFocus = false
-                    focusManager.clearFocus()
-                }
-            ),
-            placeholder = {
-                Text(
-                    text = stringResource(R.string.search_label),
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            },
-            leadingIcon = {
-                Icon(imageVector = Icons.Default.Search, contentDescription = null)
-            },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { onQueryChange("") }) {
-                        Icon(
-                            imageVector = Icons.Default.Clear,
-                            contentDescription = stringResource(R.string.search_clear)
-                        )
-                    }
-                }
-            }
-        )
-
-        if (!allowSearchFocus) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .pointerInput(Unit) {
-                        detectTapGestures(
-                            onTap = {
-                                allowSearchFocus = true
-                            }
-                        )
-                    }
-            )
-        }
-    }
-}
-
-@Composable
-fun SearchAndFilterBar(
-    query: String,
-    selectedCategory: IconCategory?,
-    sortOrder: SortOrder,
-    onQueryChange: (String) -> Unit,
-    onCategorySelect: (IconCategory?) -> Unit,
-    onSortOrderChange: (SortOrder) -> Unit,
-    modifier: Modifier = Modifier,
-    onSearchFocusChanged: (Boolean) -> Unit = {}
-) {
-    var categoryMenuExpanded by remember { mutableStateOf(false) }
-    var sortMenuExpanded by remember { mutableStateOf(false) }
-    val hasFilter = selectedCategory != null
-
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(AppDimens.paddingSmall)
-    ) {
-        SearchInputCapsule(
-            query = query,
-            onQueryChange = onQueryChange,
-            onSearchFocusChanged = onSearchFocusChanged,
-            modifier = Modifier.weight(1f)
-        )
-
-        Box {
-            FilledTonalIconButton(
-                onClick = { categoryMenuExpanded = true },
-                modifier = Modifier.size(AppDimens.iconTouchTarget),
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = if (hasFilter) {
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant
-                    }
-                )
-            ) {
-                Icon(
-                    imageVector = Icons.Default.FilterList,
-                    contentDescription = stringResource(R.string.cd_filter_category),
-                    tint = if (hasFilter) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-                )
-            }
-
-            DropdownMenu(
-                expanded = categoryMenuExpanded,
-                onDismissRequest = { categoryMenuExpanded = false }
-            ) {
-                CategoryMenuItem(
-                    title = stringResource(R.string.filter_all),
-                    selected = selectedCategory == null,
-                    onClick = {
-                        onCategorySelect(null)
-                        categoryMenuExpanded = false
-                    }
-                )
-
-                CategoryMenuItem(
-                    title = stringResource(R.string.filter_electronics),
-                    selected = selectedCategory == IconCategory.ELECTRONICS,
-                    onClick = {
-                        onCategorySelect(IconCategory.ELECTRONICS)
-                        categoryMenuExpanded = false
-                    }
-                )
-
-                CategoryMenuItem(
-                    title = stringResource(R.string.filter_pets),
-                    selected = selectedCategory == IconCategory.PET,
-                    onClick = {
-                        onCategorySelect(IconCategory.PET)
-                        categoryMenuExpanded = false
-                    }
-                )
-
-                CategoryMenuItem(
-                    title = stringResource(R.string.filter_documents),
-                    selected = selectedCategory == IconCategory.DOCUMENT,
-                    onClick = {
-                        onCategorySelect(IconCategory.DOCUMENT)
-                        categoryMenuExpanded = false
-                    }
-                )
-
-                CategoryMenuItem(
-                    title = stringResource(R.string.filter_other),
-                    selected = selectedCategory == IconCategory.OTHER,
-                    onClick = {
-                        onCategorySelect(IconCategory.OTHER)
-                        categoryMenuExpanded = false
-                    }
-                )
-            }
-        }
-
-        Box {
-            FilledTonalIconButton(
-                onClick = { sortMenuExpanded = true },
-                modifier = Modifier.size(AppDimens.iconTouchTarget),
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                )
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Sort,
-                    contentDescription = stringResource(R.string.cd_sort_time),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
-
-            DropdownMenu(
-                expanded = sortMenuExpanded,
-                onDismissRequest = { sortMenuExpanded = false }
-            ) {
-                CategoryMenuItem(
-                    title = stringResource(R.string.sort_newest),
-                    selected = sortOrder == SortOrder.NEWEST_FIRST,
-                    onClick = {
-                        onSortOrderChange(SortOrder.NEWEST_FIRST)
-                        sortMenuExpanded = false
-                    }
-                )
-
-                CategoryMenuItem(
-                    title = stringResource(R.string.sort_oldest),
-                    selected = sortOrder == SortOrder.OLDEST_FIRST,
-                    onClick = {
-                        onSortOrderChange(SortOrder.OLDEST_FIRST)
-                        sortMenuExpanded = false
-                    }
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CategoryMenuItem(
-    title: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    DropdownMenuItem(
-        text = { Text(title) },
-        onClick = onClick,
-        trailingIcon = {
-            if (selected) {
-                Icon(
-                    imageVector = Icons.Default.Check,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
-        }
-    )
 }
 
 private val previewFoundItems = listOf(

@@ -10,7 +10,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -18,7 +17,7 @@ import org.junit.runner.RunWith
 class ExampleInstrumentedTest {
 
     @Test
-    fun migration1To2KeepsExistingItemsAndAddsSecretMarksColumn() {
+    fun migration1To3KeepsExistingItemsAndAddsBackgroundTasksTable() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val dbName = "findme_migration_test.db"
         context.deleteDatabase(dbName)
@@ -85,14 +84,30 @@ class ExampleInstrumentedTest {
             FindMeDatabase::class.java,
             dbName
         )
-            .addMigrations(MIGRATION_1_2)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
             .build()
 
         runBlocking {
-            val loaded = migratedDb.lostItemDao().getItemById("lost_test_1")
+            val dao = migratedDb.lostItemDao()
+            val loaded = dao.getItemById("lost_test_1")
             assertNotNull(loaded)
             assertEquals("Потеряна электроника", loaded?.category)
             assertNull(loaded?.secretMarks)
+
+            val task = BackgroundTaskEntity(
+                taskKey = BACKGROUND_TASK_DB_KEY,
+                status = "SUCCEEDED",
+                progressPercent = 100,
+                matchedPairsCount = 2,
+                summaryText = "Done",
+                exportFileName = "audit.json",
+                updatedAtMillis = 1762516900000L
+            )
+            dao.upsertBackgroundTask(task)
+            val savedTask = dao.observeBackgroundTask(BACKGROUND_TASK_DB_KEY).first()
+            assertNotNull(savedTask)
+            assertEquals("SUCCEEDED", savedTask?.status)
+            assertEquals(2, savedTask?.matchedPairsCount)
         }
 
         migratedDb.close()
