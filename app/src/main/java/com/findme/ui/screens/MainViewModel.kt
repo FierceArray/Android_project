@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import com.findme.domain.UserPreferencesUseCase
 
 sealed interface FeedState {
     data object Loading : FeedState
@@ -174,7 +175,7 @@ class MainViewModel @Inject constructor(
     private val confirmDealCompletionUseCase: ConfirmDealCompletionUseCase,
     private val submitUserComplaintUseCase: SubmitUserComplaintUseCase,
     private val verifyPasswordUseCase: VerifyPasswordUseCase,
-    private val preferencesManager: UserPreferencesManager? = null
+    private val userPreferencesUseCase: UserPreferencesUseCase? = null
 ) : ViewModel() {
 
     private val timeSource: TimeSource = TimeSource.Monotonic
@@ -712,7 +713,7 @@ class MainViewModel @Inject constructor(
                 repository.setAuthenticatedUser(newEmail, "token_$newNick")
                 val stats = repository.getProfileStatsForUser(newEmail)
                 viewModelScope.launch {
-                    preferencesManager?.saveUserProfile(newName, newNick, newEmail)
+                    userPreferencesUseCase?.saveUserProfile(newName, newNick, newEmail)
                 }
                 _uiState.update { current ->
                     current.copy(
@@ -738,7 +739,7 @@ class MainViewModel @Inject constructor(
                 val email = _uiState.value.profile.email
                 val updatedStats = repository.setAvatarPresetForUser(email, action.preset)
                 viewModelScope.launch {
-                    preferencesManager?.setUserAvatarPreset(email, action.preset)
+                    userPreferencesUseCase?.saveUserAvatar(email, action.preset)
                 }
                 _uiState.update { current ->
                     current.copy(
@@ -775,7 +776,7 @@ class MainViewModel @Inject constructor(
                 repository.setAuthenticatedUser(action.email, action.token)
                 val stats = repository.getProfileStatsForUser(action.email)
                 viewModelScope.launch {
-                    preferencesManager?.saveUserProfile(
+                    userPreferencesUseCase?.saveUserProfile(
                         action.fullName,
                         cleanNick,
                         action.email
@@ -811,7 +812,7 @@ class MainViewModel @Inject constructor(
             is MainAction.ChangeFont -> {
                 savedStateHandle[KEY_FONT] = action.font.name
                 viewModelScope.launch {
-                    preferencesManager?.setAppFont(action.font)
+                    userPreferencesUseCase?.setAppFont(action.font)
                 }
                 _uiState.update { current ->
                     current.copy(settings = current.settings.copy(appFont = action.font))
@@ -820,7 +821,7 @@ class MainViewModel @Inject constructor(
             is MainAction.ChangeTheme -> {
                 savedStateHandle[KEY_THEME] = action.themeMode.name
                 viewModelScope.launch {
-                    preferencesManager?.setThemeMode(action.themeMode)
+                    userPreferencesUseCase?.setThemeMode(action.themeMode)
                 }
                 _uiState.update { current ->
                     current.copy(settings = current.settings.copy(themeMode = action.themeMode))
@@ -829,7 +830,7 @@ class MainViewModel @Inject constructor(
             is MainAction.ToggleNotifications -> {
                 savedStateHandle[KEY_NOTIF] = action.enabled
                 viewModelScope.launch {
-                    preferencesManager?.setNotificationsEnabled(action.enabled)
+                    userPreferencesUseCase?.setNotificationsEnabled(action.enabled)
                 }
                 _uiState.update { current ->
                     current.copy(settings = current.settings.copy(notificationsEnabled = action.enabled))
@@ -838,7 +839,7 @@ class MainViewModel @Inject constructor(
             is MainAction.ToggleMessageNotifications -> {
                 savedStateHandle[KEY_MSG_NOTIF] = action.enabled
                 viewModelScope.launch {
-                    preferencesManager?.setMessageNotificationsEnabled(action.enabled)
+                    userPreferencesUseCase?.setMessageNotificationsEnabled(action.enabled)
                 }
                 _uiState.update { current ->
                     current.copy(settings = current.settings.copy(messageNotificationsEnabled = action.enabled))
@@ -847,7 +848,7 @@ class MainViewModel @Inject constructor(
             is MainAction.ToggleHideLastSeen -> {
                 savedStateHandle[KEY_HIDE_SEEN] = action.hide
                 viewModelScope.launch {
-                    preferencesManager?.setHideLastSeen(action.hide)
+                    userPreferencesUseCase?.setHideLastSeen(action.hide)
                 }
                 _uiState.update { current ->
                     current.copy(settings = current.settings.copy(hideLastSeen = action.hide))
@@ -856,7 +857,7 @@ class MainViewModel @Inject constructor(
             is MainAction.ToggleAutoDeleteMessages -> {
                 savedStateHandle[KEY_AUTO_DELETE] = action.enabled
                 viewModelScope.launch {
-                    preferencesManager?.setAutoDeleteMessages(action.enabled)
+                    userPreferencesUseCase?.setAutoDeleteMessages(action.enabled)
                 }
                 _uiState.update { current ->
                     current.copy(settings = current.settings.copy(autoDeleteMessages = action.enabled))
@@ -892,7 +893,7 @@ class MainViewModel @Inject constructor(
             is MainAction.ChangeSortOrder -> {
                 savedStateHandle[KEY_SORT] = action.sortOrder.name
                 viewModelScope.launch {
-                    preferencesManager?.setSortOrder(action.sortOrder)
+                    userPreferencesUseCase?.setSortOrder(action.sortOrder)
                 }
                 _uiState.update { it.copy(sortOrder = action.sortOrder) }
             }
@@ -987,10 +988,14 @@ class MainViewModel @Inject constructor(
             }
             is MainAction.ModeratorSetBan -> {
                 repository.setAccountBanned(action.targetEmail, action.banned)
-                if (!action.banned) {
-                    _uiState.update {
-                        it.copy(userMessage = UserMessage.AccountUnbannedByModerator)
-                    }
+                _uiState.update {
+                    it.copy(
+                        userMessage = if (action.banned) {
+                            UserMessage.ComplaintTriggeredBan
+                        } else {
+                            UserMessage.AccountUnbannedByModerator
+                        }
+                    )
                 }
             }
             MainAction.NotifyReportSaved -> {

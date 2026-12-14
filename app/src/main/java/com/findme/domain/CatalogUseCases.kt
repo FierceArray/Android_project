@@ -11,8 +11,11 @@ import com.findme.LostItemPage
 import com.findme.PhotoAttachment
 import com.findme.ReportsRepository
 import com.findme.SearchRequest
+import com.findme.SortOrder
 import com.findme.StoredAppPreferences
 import com.findme.feature.search.domain.BlindMatchCatalogReader
+import com.findme.ui.theme.AppFont
+import com.findme.ui.theme.ThemeMode
 import java.security.MessageDigest
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
@@ -107,7 +110,37 @@ interface CatalogRepository : ReportsRepository, BlindMatchCatalogReader {
     fun verifyAccountPassword(email: String, plainPassword: String): Boolean
     fun resetAccountPasswordByEmail(email: String, newPlainPassword: String)
 
+    suspend fun updateAppFontPreference(font: AppFont)
+    suspend fun updateThemeModePreference(themeMode: ThemeMode)
+    suspend fun updateSortOrderPreference(sortOrder: SortOrder)
+    suspend fun updateNotificationsPreference(enabled: Boolean)
+    suspend fun updateMessageNotificationsPreference(enabled: Boolean)
+    suspend fun updateHideLastSeenPreference(hide: Boolean)
+    suspend fun updateAutoDeleteMessagesPreference(enabled: Boolean)
+    suspend fun saveUserProfilePreference(fullName: String, nickname: String, email: String)
+    suspend fun saveUserAvatarPreference(email: String, preset: AvatarPreset)
+
     suspend fun clearLocalCache()
+}
+
+class UserPreferencesUseCase @Inject constructor(
+    private val repository: CatalogRepository
+) {
+    fun observe(): Flow<StoredAppPreferences> = repository.observePreferences()
+
+    suspend fun setAppFont(font: AppFont) = repository.updateAppFontPreference(font)
+    suspend fun setThemeMode(themeMode: ThemeMode) = repository.updateThemeModePreference(themeMode)
+    suspend fun setSortOrder(sortOrder: SortOrder) = repository.updateSortOrderPreference(sortOrder)
+    suspend fun setNotificationsEnabled(enabled: Boolean) = repository.updateNotificationsPreference(enabled)
+    suspend fun setMessageNotificationsEnabled(enabled: Boolean) = repository.updateMessageNotificationsPreference(enabled)
+    suspend fun setHideLastSeen(hide: Boolean) = repository.updateHideLastSeenPreference(hide)
+    suspend fun setAutoDeleteMessages(enabled: Boolean) = repository.updateAutoDeleteMessagesPreference(enabled)
+
+    suspend fun saveUserProfile(fullName: String, nickname: String, email: String) =
+        repository.saveUserProfilePreference(fullName, nickname, email)
+
+    suspend fun saveUserAvatar(email: String, preset: AvatarPreset) =
+        repository.saveUserAvatarPreference(email, preset)
 }
 
 class SearchCatalogUseCase @Inject constructor(
@@ -237,7 +270,7 @@ class SubmitUserComplaintUseCase @Inject constructor(
         }
 
         val totalComplaints = repository.markItemReported(itemId, targetEmail)
-        if (totalComplaints >= 2) {
+        if (totalComplaints >= 5) {
             repository.setAccountBanned(targetEmail, true)
             return true
         }

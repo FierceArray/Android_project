@@ -29,6 +29,7 @@ import com.findme.domain.CatalogRepository
 import com.findme.domain.ConfirmDealCompletionUseCase
 import com.findme.domain.SearchCatalogUseCase
 import com.findme.domain.SubmitUserComplaintUseCase
+import com.findme.domain.UserPreferencesUseCase
 import com.findme.domain.VerifyPasswordUseCase
 import com.findme.feature.search.domain.BlindMatchCatalogReader
 import dagger.Binds
@@ -72,13 +73,15 @@ class AppGraph(context: Context) {
     val confirmDealUseCase = ConfirmDealCompletionUseCase(catalogRepository)
     val submitComplaintUseCase = SubmitUserComplaintUseCase(catalogRepository)
     val verifyPasswordUseCase = VerifyPasswordUseCase(catalogRepository)
+    val userPreferencesUseCase = UserPreferencesUseCase(catalogRepository)
 
     val mainViewModelFactory = CatalogViewModelFactory(
         repository = catalogRepository,
         searchUseCase = searchCatalogUseCase,
         confirmDealUseCase = confirmDealUseCase,
         submitComplaintUseCase = submitComplaintUseCase,
-        verifyPasswordUseCase = verifyPasswordUseCase
+        verifyPasswordUseCase = verifyPasswordUseCase,
+        userPreferencesUseCase = userPreferencesUseCase
     )
 }
 
@@ -87,7 +90,8 @@ class CatalogViewModelFactory(
     private val searchUseCase: SearchCatalogUseCase,
     private val confirmDealUseCase: ConfirmDealCompletionUseCase,
     private val submitComplaintUseCase: SubmitUserComplaintUseCase,
-    private val verifyPasswordUseCase: VerifyPasswordUseCase
+    private val verifyPasswordUseCase: VerifyPasswordUseCase,
+    private val userPreferencesUseCase: UserPreferencesUseCase
 ) : ViewModelProvider.Factory {
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         require(modelClass == MainViewModel::class.java)
@@ -98,7 +102,8 @@ class CatalogViewModelFactory(
             searchCatalogUseCase = searchUseCase,
             confirmDealCompletionUseCase = confirmDealUseCase,
             submitUserComplaintUseCase = submitComplaintUseCase,
-            verifyPasswordUseCase = verifyPasswordUseCase
+            verifyPasswordUseCase = verifyPasswordUseCase,
+            userPreferencesUseCase = userPreferencesUseCase
         ) as T
     }
 }

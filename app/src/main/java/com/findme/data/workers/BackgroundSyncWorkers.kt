@@ -181,7 +181,7 @@ class BlindSearchSyncWorker(
             )
             delay(350.milliseconds)
 
-            if (!LostItemsRepository.isOnline.value) {
+            if (!CatalogMemoryStore.isOnline.value) {
                 throw IOException("Network unavailable during background sync")
             }
 

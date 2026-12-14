@@ -4,6 +4,8 @@ import com.findme.domain.BackgroundTaskStatus
 import com.findme.domain.CatalogRepository
 import com.findme.domain.ChatThreadSummary
 import com.findme.domain.UserProfileStats
+import com.findme.ui.theme.AppFont
+import com.findme.ui.theme.ThemeMode
 import io.ktor.serialization.ContentConvertException
 import java.io.IOException
 import javax.inject.Inject
@@ -60,35 +62,35 @@ class OfflineCatalogRepository @Inject constructor(
 ) : CatalogRepository {
 
     init {
-        LostItemsRepository.bindDataSources(local, preferencesManager, tokens)
+        CatalogMemoryStore.bindDataSources(local, preferencesManager, tokens)
     }
 
     override val allItems: StateFlow<List<LostItem>>
-        get() = LostItemsRepository.allItems
+        get() = CatalogMemoryStore.allItems
 
     override val chatMessages: StateFlow<List<ChatMessage>>
-        get() = LostItemsRepository.chatMessages
+        get() = CatalogMemoryStore.chatMessages
 
     override val currentUserEmail: StateFlow<String>
-        get() = LostItemsRepository.currentUserEmail
+        get() = CatalogMemoryStore.currentUserEmail
 
     override val isOnline: StateFlow<Boolean>
-        get() = LostItemsRepository.isOnline
+        get() = CatalogMemoryStore.isOnline
 
     override val lastSyncMillis: StateFlow<Long>
-        get() = LostItemsRepository.lastSyncMillis
+        get() = CatalogMemoryStore.lastSyncMillis
 
     override val dealStages: StateFlow<Map<String, DealStage>>
-        get() = LostItemsRepository.dealStages
+        get() = CatalogMemoryStore.dealStages
 
     override val bannedEmails: StateFlow<Set<String>>
-        get() = LostItemsRepository.bannedEmails
+        get() = CatalogMemoryStore.bannedEmails
 
     override val complaintCounts: StateFlow<Map<String, Int>>
-        get() = LostItemsRepository.complaintCounts
+        get() = CatalogMemoryStore.complaintCounts
 
     override val reportedItemIds: StateFlow<Set<String>>
-        get() = LostItemsRepository.reportedItemIds
+        get() = CatalogMemoryStore.reportedItemIds
 
     override fun observeCatalogItems(): Flow<List<LostItem>> =
         combine(allItems, dealStages) { items, stages ->
@@ -102,7 +104,7 @@ class OfflineCatalogRepository @Inject constructor(
 
     override fun observeChatThreads(): Flow<List<ChatThreadSummary>> =
         combine(
-            LostItemsRepository.itemsWithMessages,
+            CatalogMemoryStore.itemsWithMessages,
             currentUserEmail,
             dealStages,
             reportedItemIds
@@ -124,7 +126,7 @@ class OfflineCatalogRepository @Inject constructor(
         }
 
     override fun observeBackgroundTaskStatus(): Flow<BackgroundTaskStatus?> =
-        LostItemsRepository.backgroundTaskState.map { entity ->
+        CatalogMemoryStore.backgroundTaskState.map { entity ->
             entity?.let {
                 BackgroundTaskStatus(
                     status = it.status,
@@ -143,20 +145,20 @@ class OfflineCatalogRepository @Inject constructor(
         request: SearchRequest,
         cursor: String?
     ): LoadResult<LostItemPage> =
-        LostItemsRepository.searchOfflineFirst(request, cursor, forceRefresh = false)
+        CatalogMemoryStore.searchOfflineFirst(request, cursor, forceRefresh = false)
 
     override suspend fun searchOfflineFirst(
         request: SearchRequest,
         cursor: String?,
         forceRefresh: Boolean
     ): LoadResult<LostItemPage> =
-        LostItemsRepository.searchOfflineFirst(request, cursor, forceRefresh)
+        CatalogMemoryStore.searchOfflineFirst(request, cursor, forceRefresh)
 
     override fun getItemByLink(typeSegment: String?, itemId: String?): LostItem? =
-        LostItemsRepository.getItemByLink(typeSegment, itemId)
+        CatalogMemoryStore.getItemByLink(typeSegment, itemId)
 
     override fun getItemById(itemId: String?): LostItem? =
-        LostItemsRepository.getItemById(itemId)
+        CatalogMemoryStore.getItemById(itemId)
 
     override fun saveItem(
         existingId: String?,
@@ -169,7 +171,7 @@ class OfflineCatalogRepository @Inject constructor(
         customPhotoPath: String?,
         changeNote: String,
         secretMarks: String
-    ): LostItem = LostItemsRepository.saveItem(
+    ): LostItem = CatalogMemoryStore.saveItem(
         existingId = existingId,
         type = type,
         categoryTitle = categoryTitle,
@@ -183,75 +185,115 @@ class OfflineCatalogRepository @Inject constructor(
     )
 
     override fun deleteOwnItem(itemId: String): Boolean =
-        LostItemsRepository.deleteOwnItem(itemId)
+        CatalogMemoryStore.deleteOwnItem(itemId)
 
     override fun sendChatMessage(itemId: String, senderName: String, text: String) {
-        LostItemsRepository.sendChatMessage(itemId, senderName, text)
+        CatalogMemoryStore.sendChatMessage(itemId, senderName, text)
     }
 
     override fun sendSupportAppealMessage(bannedEmail: String, senderName: String, text: String) {
-        LostItemsRepository.sendSupportAppealMessage(bannedEmail, senderName, text)
+        CatalogMemoryStore.sendSupportAppealMessage(bannedEmail, senderName, text)
     }
 
     override fun retryChatMessage(messageId: String) {
-        LostItemsRepository.retryChatMessage(messageId)
+        CatalogMemoryStore.retryChatMessage(messageId)
     }
 
     override fun setOnlineStatus(online: Boolean) {
-        LostItemsRepository.setOnlineStatus(online)
+        CatalogMemoryStore.setOnlineStatus(online)
     }
 
     override fun setAuthenticatedUser(email: String, token: String?) {
-        LostItemsRepository.setAuthenticatedUser(email, token)
+        CatalogMemoryStore.setAuthenticatedUser(email, token)
     }
 
     override fun clearAuthToken() {
         tokens.update(null)
-        LostItemsRepository.tokenProvider.update(null)
+        CatalogMemoryStore.tokenProvider.update(null)
     }
 
     override fun ensureAuthToken(fallbackNickname: String) {
         if (tokens.token().isNullOrBlank()) {
             val restored = "token_$fallbackNickname"
             tokens.update(restored)
-            LostItemsRepository.tokenProvider.update(restored)
+            CatalogMemoryStore.tokenProvider.update(restored)
         }
     }
 
     override fun getDealStage(itemId: String): DealStage =
-        LostItemsRepository.getDealStage(itemId)
+        CatalogMemoryStore.getDealStage(itemId)
 
     override fun updateDealStage(itemId: String, stage: DealStage) {
-        LostItemsRepository.updateDealStage(itemId, stage)
+        CatalogMemoryStore.updateDealStage(itemId, stage)
     }
 
     override fun markItemReported(itemId: String, targetEmail: String): Int =
-        LostItemsRepository.markItemReported(itemId, targetEmail)
+        CatalogMemoryStore.markItemReported(itemId, targetEmail)
 
     override fun isAccountBanned(email: String): Boolean =
-        LostItemsRepository.isAccountBanned(email)
+        CatalogMemoryStore.isAccountBanned(email)
 
     override fun setAccountBanned(email: String, banned: Boolean) {
-        LostItemsRepository.setAccountBanned(email, banned)
+        CatalogMemoryStore.setAccountBanned(email, banned)
     }
 
     override fun getProfileStatsForUser(email: String): UserProfileStats =
-        LostItemsRepository.getProfileStatsForUser(email)
+        CatalogMemoryStore.getProfileStatsForUser(email)
 
     override fun setAvatarPresetForUser(email: String, preset: AvatarPreset): UserProfileStats =
-        LostItemsRepository.setAvatarPresetForUser(email, preset)
+        CatalogMemoryStore.setAvatarPresetForUser(email, preset)
 
     override fun awardDealCompletionStats(email: String): UserProfileStats =
-        LostItemsRepository.awardDealCompletionStats(email)
+        CatalogMemoryStore.awardDealCompletionStats(email)
 
     override fun verifyAccountPassword(email: String, plainPassword: String): Boolean =
-        LostItemsRepository.verifyAccountPassword(email, plainPassword)
+        CatalogMemoryStore.verifyAccountPassword(email, plainPassword)
 
     override fun resetAccountPasswordByEmail(email: String, newPlainPassword: String) {
-        LostItemsRepository.resetAccountPasswordByEmail(email, newPlainPassword)
+        CatalogMemoryStore.resetAccountPasswordByEmail(email, newPlainPassword)
+    }
+
+    override suspend fun updateAppFontPreference(font: AppFont) {
+        preferencesManager.setAppFont(font)
+    }
+
+    override suspend fun updateThemeModePreference(themeMode: ThemeMode) {
+        preferencesManager.setThemeMode(themeMode)
+    }
+
+    override suspend fun updateSortOrderPreference(sortOrder: SortOrder) {
+        preferencesManager.setSortOrder(sortOrder)
+    }
+
+    override suspend fun updateNotificationsPreference(enabled: Boolean) {
+        preferencesManager.setNotificationsEnabled(enabled)
+    }
+
+    override suspend fun updateMessageNotificationsPreference(enabled: Boolean) {
+        preferencesManager.setMessageNotificationsEnabled(enabled)
+    }
+
+    override suspend fun updateHideLastSeenPreference(hide: Boolean) {
+        preferencesManager.setHideLastSeen(hide)
+    }
+
+    override suspend fun updateAutoDeleteMessagesPreference(enabled: Boolean) {
+        preferencesManager.setAutoDeleteMessages(enabled)
+    }
+
+    override suspend fun saveUserProfilePreference(
+        fullName: String,
+        nickname: String,
+        email: String
+    ) {
+        preferencesManager.saveUserProfile(fullName, nickname, email)
+    }
+
+    override suspend fun saveUserAvatarPreference(email: String, preset: AvatarPreset) {
+        preferencesManager.setUserAvatarPreset(email, preset)
     }
 
     override suspend fun clearLocalCache() {
-        LostItemsRepository.clearLocalCache()
+        CatalogMemoryStore.clearLocalCache()
     }
 }

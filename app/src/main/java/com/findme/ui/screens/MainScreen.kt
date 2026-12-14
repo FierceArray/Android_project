@@ -133,6 +133,7 @@ fun MainScreenContainer(
     val allChatMessages by viewModel.chatMessages.collectAsStateWithLifecycle()
     val chatThreadSummaries by viewModel.chatThreads.collectAsStateWithLifecycle()
     val dealStages by viewModel.dealStages.collectAsStateWithLifecycle()
+    val bannedEmails by viewModel.bannedEmails.collectAsStateWithLifecycle()
     val backgroundTaskStatus by viewModel.backgroundTaskStatus.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -681,12 +682,27 @@ fun MainScreenContainer(
                                     .sortedBy { it.timestampMillis }
                             }
                             val currentStage = dealStages[route.itemId] ?: item?.dealStage ?: DealStage.ACTIVE
+                            val peerEmail = remember(itemMessages, item, uiState.profile.email) {
+                                if (route.itemId == CatalogMemoryStore.SUPPORT_APPEAL_ITEM_ID) {
+                                    "fraud_suspect@mephi.ru"
+                                } else {
+                                    itemMessages.lastOrNull {
+                                        !it.senderEmail.equals(uiState.profile.email, ignoreCase = true)
+                                    }?.senderEmail ?: item?.ownerEmail.orEmpty()
+                                }
+                            }
+                            val isPeerBanned = bannedEmails.contains(peerEmail.trim().lowercase())
+
                             ChatScreen(
                                 item = item,
                                 currentUserName = uiState.profile.fullName,
                                 currentUserEmail = uiState.profile.email,
                                 currentUserAvatar = uiState.profile.avatarPreset,
                                 resolveAvatarForEmail = viewModel::resolveAvatarForEmail,
+                                isPeerBanned = isPeerBanned,
+                                onModeratorTogglePeerBan = { targetEmail, shouldBan ->
+                                    viewModel.onAction(MainAction.ModeratorSetBan(targetEmail, shouldBan))
+                                },
                                 messages = itemMessages,
                                 dealStage = currentStage,
                                 onSendMessage = { text ->
@@ -717,7 +733,7 @@ fun MainScreenContainer(
                         entry<AuthRoute> {
                             val appealMessages = remember(allChatMessages) {
                                 allChatMessages
-                                    .filter { it.itemId == LostItemsRepository.SUPPORT_APPEAL_ITEM_ID }
+                                    .filter { it.itemId == CatalogMemoryStore.SUPPORT_APPEAL_ITEM_ID }
                                     .sortedBy { it.timestampMillis }
                             }
                             AuthScreen(

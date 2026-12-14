@@ -29,7 +29,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 
-object LostItemsRepository : ReportsRepository {
+object CatalogMemoryStore : ReportsRepository {
     private const val FIXED_DEMO_BASE_TIME_MILLIS = 1_764_940_000_000L
     const val SUPPORT_APPEAL_ITEM_ID = "support_appeal_fraud_suspect@mephi.ru"
     private val mutex = Mutex()

@@ -25,11 +25,13 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledIconButton
@@ -64,6 +66,8 @@ fun ChatScreen(
     currentUserEmail: String,
     currentUserAvatar: AvatarPreset = AvatarPreset.DEFAULT_CAT_EARS,
     resolveAvatarForEmail: (String) -> AvatarPreset = { AvatarPreset.DEFAULT_CAT_EARS },
+    isPeerBanned: Boolean = false,
+    onModeratorTogglePeerBan: (targetEmail: String, shouldBan: Boolean) -> Unit = { _, _ -> },
     messages: List<ChatMessage>,
     dealStage: DealStage = DealStage.ACTIVE,
     onSendMessage: (String) -> Unit,
@@ -79,15 +83,20 @@ fun ChatScreen(
     var showComplaintDialog by rememberSaveable { mutableStateOf(false) }
     val chatListState = rememberLazyListState()
 
+    val isModerator = currentUserEmail.equals("moderator@findme.ru", ignoreCase = true)
     val isOwner = item?.ownerEmail?.equals(currentUserEmail, ignoreCase = true) == true
     val isPeerProposed = (dealStage == DealStage.PROPOSED_BY_OWNER && !isOwner) ||
             (dealStage == DealStage.PROPOSED_BY_PEER && isOwner)
     val isSelfProposed = (dealStage == DealStage.PROPOSED_BY_OWNER && isOwner) ||
             (dealStage == DealStage.PROPOSED_BY_PEER && !isOwner)
 
-    val peerEmailInChat = remember(messages, item, currentUserEmail) {
-        messages.lastOrNull { !it.senderEmail.equals(currentUserEmail, ignoreCase = true) }?.senderEmail
-            ?: if (!isOwner && item != null) item.ownerEmail else "a.smirnov@mephi.ru"
+    val peerEmailInChat = remember(messages, item, currentUserEmail, isModerator) {
+        if (item?.id == CatalogMemoryStore.SUPPORT_APPEAL_ITEM_ID) {
+            "fraud_suspect@mephi.ru"
+        } else {
+            messages.lastOrNull { !it.senderEmail.equals(currentUserEmail, ignoreCase = true) }?.senderEmail
+                ?: if (!isOwner && item != null) item.ownerEmail else "a.smirnov@mephi.ru"
+        }
     }
     val peerAvatar = resolveAvatarForEmail(peerEmailInChat)
 
@@ -189,52 +198,114 @@ fun ChatScreen(
                 )
             }
 
-            IconButton(onClick = { showComplaintDialog = true }) {
-                Icon(
-                    imageVector = Icons.Default.Flag,
-                    contentDescription = stringResource(R.string.complaint_dialog_title),
-                    tint = MaterialTheme.colorScheme.error
-                )
+            if (!isModerator) {
+                IconButton(onClick = { showComplaintDialog = true }) {
+                    Icon(
+                        imageVector = Icons.Default.Flag,
+                        contentDescription = stringResource(R.string.complaint_dialog_title),
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                }
             }
         }
 
         Spacer(modifier = Modifier.height(AppDimens.paddingSmall))
 
-        Card(
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
-            ),
-            shape = RoundedCornerShape(AppDimens.radiusMedium),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier.padding(AppDimens.paddingBannerIcon),
-                verticalAlignment = Alignment.CenterVertically
+        if (isModerator) {
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.12f)
+                ),
+                shape = RoundedCornerShape(AppDimens.radiusMedium),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(
-                    imageVector = Icons.Default.Security,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(AppDimens.paddingBannerIcon),
+                    verticalArrangement = Arrangement.spacedBy(AppDimens.paddingSmall)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Gavel,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error
+                        )
 
-                Spacer(modifier = Modifier.width(AppDimens.paddingSmall))
+                        Spacer(modifier = Modifier.width(AppDimens.paddingSmall))
 
-                Text(
-                    text = stringResource(R.string.chat_security_notice),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                        Text(
+                            text = peerEmailInChat,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
+                        )
+                    }
+
+                    Button(
+                        onClick = {
+                            onModeratorTogglePeerBan(peerEmailInChat, !isPeerBanned)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isPeerBanned) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.error
+                            }
+                        )
+                    ) {
+                        Text(
+                            text = if (isPeerBanned) {
+                                stringResource(R.string.moderator_action_unban)
+                            } else {
+                                stringResource(R.string.complaint_action_submit)
+                            },
+                            color = MaterialTheme.colorScheme.background
+                        )
+                    }
+                }
             }
+        } else {
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
+                ),
+                shape = RoundedCornerShape(AppDimens.radiusMedium),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(AppDimens.paddingBannerIcon),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Security,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+
+                    Spacer(modifier = Modifier.width(AppDimens.paddingSmall))
+
+                    Text(
+                        text = stringResource(R.string.chat_security_notice),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(AppDimens.paddingSmall))
+
+            DealStageControlBanner(
+                dealStage = dealStage,
+                isPeerProposed = isPeerProposed,
+                isSelfProposed = isSelfProposed,
+                onOpenConfirmDialog = { showCompleteDealDialog = true }
+            )
         }
-
-        Spacer(modifier = Modifier.height(AppDimens.paddingSmall))
-
-        DealStageControlBanner(
-            dealStage = dealStage,
-            isPeerProposed = isPeerProposed,
-            isSelfProposed = isSelfProposed,
-            onOpenConfirmDialog = { showCompleteDealDialog = true }
-        )
 
         Spacer(modifier = Modifier.height(AppDimens.paddingSmall))
 
