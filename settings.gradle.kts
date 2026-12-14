@@ -23,5 +23,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Find me"
-include(":app")
- 
+include(":app", ":feature:search", ":core:model")
