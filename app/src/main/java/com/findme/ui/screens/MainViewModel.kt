@@ -10,6 +10,7 @@ import com.findme.domain.ConfirmDealCompletionUseCase
 import com.findme.domain.DealTransitionOutcome
 import com.findme.domain.SearchCatalogUseCase
 import com.findme.domain.SubmitUserComplaintUseCase
+import com.findme.domain.UserPreferencesUseCase
 import com.findme.domain.VerifyPasswordUseCase
 import com.findme.ui.theme.AppFont
 import com.findme.ui.theme.ThemeMode
@@ -36,7 +37,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import com.findme.domain.UserPreferencesUseCase
 
 sealed interface FeedState {
     data object Loading : FeedState
@@ -245,6 +245,10 @@ class MainViewModel @Inject constructor(
         startObservingDataStorePreferences()
         startObservingSearch()
         startCacheStalenessWatcher()
+    }
+
+    fun cancelStalenessWatcher() {
+        stalenessWatcherJob?.cancel()
     }
 
     fun getItemByLink(typeSegment: String?, itemId: String?): LostItem? =

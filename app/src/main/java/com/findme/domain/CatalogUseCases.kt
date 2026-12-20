@@ -244,8 +244,22 @@ class ConfirmDealCompletionUseCase @Inject constructor(
         repository.updateDealStage(itemId, nextStage)
 
         return if (nextStage == DealStage.ARCHIVED_374FZ) {
+            val otherEmail = if (isOwner) {
+                val peerMsg = repository.chatMessages.value
+                    .filter { it.itemId == itemId }
+                    .lastOrNull { !it.senderEmail.equals(actingUserEmail, ignoreCase = true) }?.senderEmail
+                peerMsg ?: if (actingUserEmail.equals("nz.vitro@gmail.com", ignoreCase = true)) {
+                    "a.smirnov@mephi.ru"
+                } else {
+                    "nz.vitro@gmail.com"
+                }
+            } else {
+                item.ownerEmail
+            }
             repository.awardDealCompletionStats(actingUserEmail)
-            repository.awardDealCompletionStats(item.ownerEmail)
+            if (!otherEmail.equals(actingUserEmail, ignoreCase = true)) {
+                repository.awardDealCompletionStats(otherEmail)
+            }
             DealTransitionOutcome.COMPLETED_AND_ARCHIVED
         } else {
             DealTransitionOutcome.PROPOSED_WAITING_PEER

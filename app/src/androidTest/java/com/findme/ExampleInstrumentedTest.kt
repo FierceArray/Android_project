@@ -7,14 +7,70 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class ExampleInstrumentedTest {
+
+    private lateinit var inMemoryDb: FindMeDatabase
+
+    @Before
+    fun createDb() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        inMemoryDb = Room.inMemoryDatabaseBuilder(context, FindMeDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+    }
+
+    @After
+    fun closeDb() {
+        inMemoryDb.close()
+    }
+
+    @Test
+    fun savesAndReadsItemsOrderedByNewestFirstAndKeepsOwnOnCacheClear() = runBlocking {
+        val dao = inMemoryDb.lostItemDao()
+        val olderPublic = LostItemEntity(
+            id = "found_old",
+            type = ItemType.FOUND,
+            category = "Найдены ключи",
+            description = "Связка ключей",
+            location = "ВДНХ",
+            createdAtMillis = 1_762_500_000_000L,
+            ownerEmail = "a.smirnov@mephi.ru",
+            isVerified = true,
+            photoAttachment = PhotoAttachment.NONE,
+            iconType = IconCategory.OTHER,
+            syncStatus = SyncStatus.SYNCED
+        )
+        val newerMine = LostItemEntity(
+            id = "lost_new",
+            type = ItemType.LOST,
+            category = "Потерян смартфон",
+            description = "Серый телефон",
+            location = "Каширская",
+            createdAtMillis = 1_762_600_000_000L,
+            ownerEmail = "nz.vitro@gmail.com",
+            isVerified = true,
+            photoAttachment = PhotoAttachment.PHONE_PHOTO,
+            iconType = IconCategory.ELECTRONICS,
+            syncStatus = SyncStatus.SYNCED
+        )
+
+        dao.upsertItems(listOf(olderPublic, newerMine))
+        val loaded = dao.observeAllItems().first()
+        assertEquals(listOf("lost_new", "found_old"), loaded.map { it.id })
+
+        dao.deleteCachedPublicItems("nz.vitro@gmail.com")
+        val afterClear = dao.observeAllItems().first()
+        assertEquals(listOf("lost_new"), afterClear.map { it.id })
+    }
 
     @Test
     fun migration1To3KeepsExistingItemsAndAddsBackgroundTasksTable() {
@@ -116,11 +172,7 @@ class ExampleInstrumentedTest {
 
     @Test
     fun relatedEntitiesAndTransactionSyncWorkAtomically() = runBlocking {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val db = Room.inMemoryDatabaseBuilder(context, FindMeDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
-        val dao = db.lostItemDao()
+        val dao = inMemoryDb.lostItemDao()
 
         val item = LostItemEntity(
             id = "found_rel_1",
@@ -153,7 +205,5 @@ class ExampleInstrumentedTest {
         assertEquals("found_rel_1", relationList.single().item.id)
         assertEquals(1, relationList.single().messages.size)
         assertEquals("Это мои наушники!", relationList.single().messages.single().text)
-
-        db.close()
     }
 }

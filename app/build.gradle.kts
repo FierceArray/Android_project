@@ -29,6 +29,9 @@ android {
     sourceSets["androidTest"].assets.srcDir("$projectDir/schemas")
 
     buildTypes {
+        debug {
+            enableUnitTestCoverage = true
+        }
         release {
             optimization {
                 enable = true
@@ -88,6 +91,7 @@ dependencies {
     implementation("io.ktor:ktor-client-logging")
 
     testImplementation(libs.junit)
+    testImplementation(libs.mockk)
     testImplementation("com.squareup.okhttp3:mockwebserver3:5.3.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     androidTestImplementation(platform(libs.androidx.compose.bom))
